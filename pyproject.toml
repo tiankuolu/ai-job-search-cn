@@ -1,0 +1,6 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: 使用真实求职资料和 JOBSEARCH_LLM_* 配置执行模型流程",
+]
+addopts = "-m 'not integration'"
