@@ -4,11 +4,22 @@ from zipfile import ZipFile
 
 from jobsearch_agents.delivery.keyword_placement import resume_stack_candidates
 from jobsearch_agents.resume_sources import read_resume_profile, source_facts
+from tools.check_ui_contract import FILES, STYLE_DIRS, inspect
 from tools.init_workspace import initialize
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
+
+
+def test_ui_contract_checks_the_same_css_on_windows_and_in_git(tmp_path):
+    styles = tmp_path / STYLE_DIRS["job"]
+    styles.mkdir(parents=True)
+    for name in FILES:
+        source = (ROOT / STYLE_DIRS["job"] / name).read_text(encoding="utf-8")
+        (styles / name).write_text(source, encoding="utf-8", newline="\r\n")
+    contract = json.loads((ROOT / "ui-contract.json").read_text(encoding="utf-8"))
+    assert inspect(tmp_path, "job")["files"] == contract["apps"]["job"]["files"]
 
 
 def test_initialization_only_creates_missing_files(tmp_path):

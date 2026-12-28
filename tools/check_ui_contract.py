@@ -46,7 +46,8 @@ def inspect(root: Path, app: str) -> dict:
     files = {}
     for name in FILES:
         path = style_dir / name
-        files[name] = digest(path.read_bytes())
+        # 与 .gitattributes 中的 LF 约定一致，Windows 工作副本也按仓库内容核对。
+        files[name] = digest(path.read_bytes().replace(b"\r\n", b"\n"))
     defined = set()
     for name in FILES:
         defined.update(css_classes(style_dir / name))
