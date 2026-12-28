@@ -2,32 +2,58 @@
   <img src="./assets/readme/hero.svg" width="100%" alt="中文求职 Agent · 同一份经历，为每个岗位写一份简历。">
 </p>
 
-<p align="center">
-  <strong><a href="https://github.com/tiankuolu/ai-job-search-cn/raw/refs/heads/main/docs/media/demo.zip">下载离线演示</a></strong>　·　
-  <a href="https://raw.githubusercontent.com/tiankuolu/ai-job-search-cn/main/docs/media/showcase.mp4">看 40 秒视频</a>　·　
-  <a href="#快速开始">快速开始</a>　·　
-  <a href="docs/automatic-delivery.md">BOSS 批量投递</a>　·　
-  <a href="#开发与实现">开发文档</a>
-</p>
+# 你的海投还不够「海」
 
-**中文求职 Agent** 是一个在本地运行的求职工作台。你维护一份个人档案，工作台根据每份岗位描述（JD）挑选项目、调整简历篇幅，起草打招呼语。你可以对照原文编辑，导出 PDF 和图片，按岗位保留版本与申请记录。
+大环境不好，大家都劝你多投几家。你在 BOSS 上收藏了 50 个岗位，给第一家改简历花了半小时，第二家的聊天框里还停着一句「您好」。剩下 48 个，明天再说。
 
-[![离线演示动图。切换检索和后端岗位，对照事实、编辑打招呼语、预演投递分支。](docs/media/showcase.gif)](docs/demo.md)
+**你把个人资料维护好，把想找的岗位写清楚，剩下的重复活交给 AI。**
+
+中文求职 Agent 帮你批量找岗位、逐份核对 JD、定制简历、自动写打招呼语。
+
+你确认材料后，工作台在 BOSS 上[批量自动投递](#boss-直聘批量投递)。**发不了附件，就先发图片简历，确认发出后再发打招呼语。** 能发附件时优先发 PDF。
 
 <p align="center">
-  <sub>动图展示离线交互版。解压后打开 <code>demo.html</code> 就能操作，无需安装、登录或 API Key。<a href="docs/demo.md">查看实机画面和示例资料 →</a></sub>
+  <strong><a href="https://github.com/tiankuolu/ai-job-search-cn/raw/refs/heads/main/docs/media/demo.zip">下载离线演示</a></strong> ·
+  <a href="https://raw.githubusercontent.com/tiankuolu/ai-job-search-cn/main/docs/media/showcase.mp4">看 40 秒视频</a> ·
+  <a href="#快速开始">快速开始</a>
 </p>
 
-## 同一个人，投两个岗位
+> 批量搜索和自动投递需要另接[本地招聘服务](docs/automatic-delivery.md)，仓库未附带该服务。离线演示无需登录，不会联系招聘者。
 
-林一苇做过一个文档问答助手和一个异步任务服务。投检索岗时，招聘方想知道检索效果怎么测。换成后端岗，问题变成了“用户点两次提交，会不会创建两条任务？”
+[![从检索岗切换到后端岗，查看不同的简历和打招呼语，再预演批量投递。](docs/media/showcase.gif)](docs/demo.md)
 
-| 岗位原文 | 简历首先展开的经历 | 实际导出 |
-| --- | --- | --- |
-| [RAG 应用开发实习生](docs/examples/retrieval.md) | **问页** · 用同一批 80 道题评测，前五条结果命中标注段落的题数从 56 增至 68。 | [查看单页 PDF](docs/examples/retrieval.pdf) |
-| [Python 后端开发实习生](docs/examples/backend.md) | **轻舟** · 通过数据库唯一约束处理重复提交。相同条件下发起 20 个并发请求，只创建一条任务记录。 | [查看单页 PDF](docs/examples/backend.pdf) |
+## 你想找什么工作？
 
-**事实核对会改掉什么？** 检索岗的初稿把“空召回”写成了接口报错条件。[项目档案 PAGE-04](docs/examples/profile/项目事实档案/问页.md) 只记录了对应的回归测试。审查后，这项经历回到了测试部分。两份 PDF 都由工作台用同一套[虚构资料](docs/examples/profile/)生成，数字仅用于演示。
+> 我想在北京找 RAG 应用开发或 Python 后端实习。两周内能到岗，每周 4 天，可以连续实习 5 个月。
+
+把这些条件写进[求职偏好](docs/examples/profile/preferences.md)，再把做过的项目、自己负责的部分和能核实的结果整理进[个人资料](docs/profile-format.md)。以后换一家投，就不用从头介绍自己了。
+
+1. **批量找岗位。** 接入招聘服务后，选 BOSS 直聘、实习僧、猎聘或牛客，输入多个关键词，一次最多读取 100 个岗位。当前搜索面向北京实习岗，也可以直接导入 BOSS 收藏。
+2. **逐份核对 JD。** AI 对照你的经历和到岗安排，区分硬性条件和加分项。比如「每周至少到岗 5 天」和你的时间有冲突。遇到「有 FAISS 经验优先」，AI 会从项目档案里找你实际用过它的经历。
+3. **按岗准备材料。** 勾选「搜索后自动准备已导入岗位的材料」，AI 会为每个导入的岗位挑选相关经历，调整项目顺序，写好简历和打招呼语。投递前可以逐份修改、确认并导出。
+
+## 换个岗位，第一句话怎么写？
+
+下面两份简历和两段打招呼语来自[同一份虚构档案](docs/examples/profile/)。林一苇做过文档问答助手「问页」和异步任务服务「轻舟」。
+
+### 投 RAG 应用开发实习生
+
+招聘方想知道你怎么做混合检索、怎么评测效果。这份简历先写「问页」，开场就给出同一批题上的对比结果。[看岗位原文](docs/examples/retrieval.md) · [看简历 PDF](docs/examples/retrieval.pdf)
+
+> 您好，我想申请 RAG 应用开发实习生。我用 BM25 和 FAISS 做过讲义检索。在 80 道问题上，前五条结果命中标注段落的题数从 56 题增到 68 题。我每周可到岗 4 天，能实习 5 个月，期待和您聊聊。
+
+### 投 Python 后端开发实习生
+
+这家更关心用户重复提交时会不会创建多条任务。简历把「轻舟」放在前面，打招呼时直接讲一次并发测试。[看岗位原文](docs/examples/backend.md) · [看简历 PDF](docs/examples/backend.pdf)
+
+> 您好，我想申请 Python 后端开发实习生。我做过异步任务服务，用 PostgreSQL 联合唯一约束处理重复提交。在本地同时发出 20 个相同请求，只生成了一条任务记录。我每周可到岗 4 天，能实习 5 个月，期待交流。
+
+### [ASu Skills](https://github.com/Hisn00w/ASu-skills) 怎么帮你写简历？
+
+- [great-resume](third_party/asu-skills/skills/great-resume/SKILL.md) 帮你从 JD 里找出招聘方看重的能力，对照项目记录，把你做过的事和取得的结果写进简历与打招呼语。
+- [make-resume](third_party/asu-skills/skills/make-resume/SKILL.md) 提供可编辑的单栏简历模板和排版检查方法。你可以在工作台直接改正文，再导出单页 PDF 和 PNG 图片简历。
+
+举个例子，检索岗的初稿把「检索不到结果」列为接口报错的条件。[项目记录](docs/examples/profile/项目事实档案/问页.md)只提到为这种情况写过回归测试。核对后，最终稿删掉了报错的说法，保留了用 pytest 测试空召回的经历。
 
 <details>
 <summary><strong>查看工作台实机截图</strong>　对照岗位、编辑简历、检查关键词</summary>
@@ -40,11 +66,25 @@
 
 </details>
 
+## BOSS 直聘批量投递
+
+在「BOSS 批量投递」里，先看清楚每家公司将收到哪份简历、哪段打招呼语，再勾选并确认。每批最多 100 个岗位，工作台会核对材料版本和已有投递记录，按顺序联系招聘者。
+
+| 遇到的情况 | 工作台怎么做 |
+| --- | --- |
+| 不能直接发附件，或附件栏已满，尚未尝试发 PDF | **先发 PNG 图片简历，确认发出后再发打招呼语。** |
+| 可以直接发附件 | 优先发该岗位的 PDF，确认发出后再发打招呼语。 |
+| 已经尝试发送，但结果不明确 | 暂停这个岗位的后续发送，标为「待核实」，避免重复打扰。 |
+
+![BOSS 批量投递确认窗口，逐个核对岗位、简历和打招呼语](docs/media/batch.png)
+
+图片简历和打招呼语已在真实会话中核实。直接发送 PDF 给招聘者的流程已通过接口测试，仍待真实会话验证。[查看招聘服务接入要求、实测记录和中断恢复方法](docs/automatic-delivery.md)
+
 ## 快速开始
 
-**只想试用**，下载[离线演示包](https://github.com/tiankuolu/ai-job-search-cn/raw/refs/heads/main/docs/media/demo.zip)并打开里面的 `demo.html`。已经克隆仓库的读者可以直接打开 [docs/demo.html](docs/demo.html)。
+**先试用。** 下载[离线演示包](https://github.com/tiankuolu/ai-job-search-cn/raw/refs/heads/main/docs/media/demo.zip)，解压后打开 `demo.html`，无需安装、登录或 API Key。已克隆仓库的读者可以直接打开 [docs/demo.html](docs/demo.html)。
 
-**想用自己的资料**，在 Windows PowerShell 中准备好 Git、Python 3.11、Node.js 22 和 npm。导出简历还需要 Edge 和可从命令行运行的 Poppler `pdftoppm`。
+**用自己的资料。** 准备好 Windows PowerShell、Git、Python 3.11、Node.js 22 和 npm。导出简历还需要 Edge 和可从命令行运行的 Poppler `pdftoppm`。已有基版简历文本的读者，请先看[从已有简历开始](SETUP.md#从已有简历开始)，在创建空白资料前导入。
 
 ```powershell
 git clone https://github.com/tiankuolu/ai-job-search-cn.git
@@ -53,23 +93,9 @@ py -3.11 tools/init_workspace.py
 .\start-web.ps1 -InstallDependencies
 ```
 
-打开 [127.0.0.1:8765](http://127.0.0.1:8765)，在「设置 → 模型与连接」配置模型。初始化只补齐缺少的空白文件。按[资料格式](docs/profile-format.md)填写个人信息和至少两个项目的事实档案，就可以从「添加 JD」开始。
-
-已有基版简历文本，可以在初始化前用 [setup 命令](SETUP.md#从已有简历开始)整理出三份资料，随后核对项目事实。手动添加 JD、生成材料和下载文件都可以独立运行。
+打开 [127.0.0.1:8765](http://127.0.0.1:8765)，在「设置 → 模型与连接」配置模型。按[资料格式](docs/profile-format.md)填写个人信息和至少两个项目的事实档案。即使没有接入招聘服务，也可以手动添加 JD、生成材料并下载简历。
 
 [完整安装说明](SETUP.md)　·　[交给编码智能体安装](docs/agent-install.md)　·　[第一次生成简历](docs/first-application.md)
-
-## BOSS 直聘批量投递
-
-先在左侧筛选目标岗位，再打开「BOSS 批量投递」。逐份查看已导出的简历和招呼语，勾选后确认投递。工作台会核对材料版本和投递记录，按顺序联系招聘者。
-
-| 招聘端状态 | 批量流程 |
-| --- | --- |
-| 可以直接发附件 | 先发 PDF，确认附件回执后再发招呼语。 |
-| 明确不能发附件或附件栏已满，且尚未尝试发送 PDF | 改发 PNG 图片简历，确认发出后再发招呼语。 |
-| 已尝试发送但回执不明 | 将该岗位标为待核实，保留记录供人工检查。 |
-
-> **接入范围**　真实搜索、导入 BOSS 收藏和批量发送需要独立的本地招聘服务。本仓库提供工作台、接口客户端和回执校验，未附带适配版 `get_jobs`。图片路径已有实机记录，PDF 直发到招聘者的路径目前只通过了接口测试。[查看接入条件、实测范围和恢复步骤](docs/automatic-delivery.md)
 
 ## 数据与隐私
 
@@ -96,15 +122,15 @@ flowchart LR
 <details>
 <summary>命令行、开发检查与贡献</summary>
 
-命令行还支持分析、排序、调研、求职状态和面试练习。用 `py -3.11 -m jobsearch_agents --help` 查看全部命令。配置开发环境后，在仓库根目录运行以下检查。
+命令行还支持分析、排序、调研、求职状态和面试练习。用 `py -3.11 -m jobsearch_agents --help` 查看全部命令。按[安装说明](SETUP.md)配置工作台后，在仓库根目录运行以下检查。首页测试会读取前端构建产物，请先构建再运行 Python 测试。
 
 ```powershell
 py -3.11 tools/lint_skills.py
 py -3.11 tools/security_guards.py
 py -3.11 tools/check_ui_contract.py --check
-py -3.11 -m pytest -q --basetemp=.artifacts/pytest
 npm --prefix frontend test
 npm --prefix frontend run build
+py -3.11 -m pytest -q --basetemp=.artifacts/pytest
 ```
 
 欢迎提交 [Issue](https://github.com/tiankuolu/ai-job-search-cn/issues) 或 [Pull Request](https://github.com/tiankuolu/ai-job-search-cn/pulls)。请提供可复现的操作步骤、运行环境和脱敏后的结果。涉及真实模型、招聘账号或发送的验证请先阅读 [AGENTS.md](AGENTS.md) 和[接入说明](docs/automatic-delivery.md)。
