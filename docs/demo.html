@@ -4,111 +4,118 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-  <meta name="theme-color" content="#113c32">
+  <meta name="theme-color" content="#f2f4f8">
   <title>一份经历，两个岗位 · 中文求职 Agent 离线演示</title>
   <style>
     :root {
-      --ink:#173c33; --text:#243c35; --soft:#516c61; --line:#dae4dd;
-      --lime:#c4f58a; --mint:#eaf6df; --paper:#f4f7f1; --forest:#113c32;
-      font:16px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-      color:var(--text); background:#e8eee8;
+      --ink:#17191f; --text:#313641; --soft:#5d6678; --line:#dfe4ec;
+      --blue:#0066d6; --selected:#e8f2ff; --paper:#f2f4f8; --quiet:#f5f7fa;
+      font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+      color:var(--text); background:#e9edf4; font-synthesis:none; -webkit-font-smoothing:antialiased;
     }
     * {box-sizing:border-box}
-    body, p, h1, h2, h3, ul {margin:0}
+    body,p,h1,h2,h3,ul {margin:0}
     body {min-height:100svh; display:grid; place-items:center}
-    button, textarea {font:inherit; color:inherit}
-    button {border:0; background:none; cursor:pointer; padding:0; touch-action:manipulation}
-    button:focus-visible, textarea:focus-visible {outline:3px solid #60aeda; outline-offset:3px}
-    button:disabled {cursor:default; opacity:.43}
+    button,textarea {font:inherit; color:inherit}
+    button {border:0; background:none; cursor:pointer; padding:0; touch-action:manipulation; -webkit-tap-highlight-color:transparent}
+    :is(button,textarea):focus-visible {outline:3px solid #2484ed; outline-offset:3px}
+    button:disabled {cursor:default; opacity:.45}
+    button:enabled:active {transform:scale(.975)}
     svg {flex:none; display:block}
     .shell {width:min(100%,1160px); background:#fff; overflow:hidden}
-    header, nav, .brand, .foot, .actions, .label-row, .job, .choices, .progress, .name, .copy-tools {display:flex; align-items:center}
-    header {height:74px; background:var(--forest); color:white; padding:0 36px; justify-content:space-between; gap:16px}
-    .brand {gap:14px; letter-spacing:-.5px; font-size:22px; font-weight:700; white-space:nowrap}
-    .brand svg {color:var(--lime)}
-    nav {height:100%; gap:28px}
-    nav button {height:100%; display:flex; gap:8px; align-items:center; position:relative; font-size:16px; color:#cfdfd6; white-space:nowrap}
-    nav button small {font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; opacity:.8}
-    nav button[aria-pressed=true], nav button:hover {color:var(--lime)}
-    nav button::after {content:""; position:absolute; height:4px; bottom:0; left:0; right:0; background:var(--lime); transform:scaleX(0); transition:transform .22s}
-    nav button[aria-pressed=true]::after {transform:scaleX(1)}
-    .body {display:grid; grid-template-columns:31% 1fr; min-height:475px}
-    aside {background:var(--paper); border-right:1px solid var(--line); padding:35px 26px 32px}
-    .eyebrow {font-size:14px; font-weight:650; color:var(--soft); letter-spacing:.5px}
-    .jobs {display:grid; gap:10px; margin:15px 0 29px}
-    .job {gap:12px; text-align:left; width:100%; padding:15px 12px; border:1px solid transparent; border-radius:9px; line-height:1.45; transition:background .2s,border-color .2s}
-    .job:hover {background:#e6efe5}
-    .job[aria-pressed=true] {background:#fff; border-color:#689079; box-shadow:0 2px 5px #23493208}
-    .job .icon {width:38px; height:38px; display:grid; place-items:center; flex:none; background:#dfe8df; color:#4e6f5f; border-radius:8px}
-    .job[aria-pressed=true] .icon {background:var(--forest); color:var(--lime)}
-    .job b {display:block; font-size:clamp(16px,1.6vw,18px); color:var(--ink)}
-    .job small {display:block; color:var(--soft); margin-top:5px; font-size:14px}
-    .jd {padding:23px 4px 0; border-top:1px solid #d3dfd3}
-    #jd {font-size:17px; margin-top:11px; line-height:1.85; text-wrap:pretty}
-    .pane {padding:36px 46px 29px; min-width:0; align-self:start}
-    .label-row {justify-content:space-between; gap:10px; margin-bottom:19px}
-    .name {gap:9px; font-size:14px; color:var(--soft)}
+    header,nav,.brand,.foot,.actions,.label-row,.job,.choices,.progress,.name,.copy-tools {display:flex; align-items:center}
+    header {height:74px; background:white; color:var(--ink); border-bottom:1px solid var(--line); padding:0 31px; justify-content:space-between; gap:16px}
+    .brand {gap:12px; font-size:21px; font-weight:680; letter-spacing:-.035em; white-space:nowrap}
+    .brand svg {filter:drop-shadow(0 2px 3px #0058be22)}
+    nav,.choices {padding:4px; background:#eef0f4; gap:4px; border-radius:14px}
+    nav button,.choices button {border-radius:10px; min-height:36px; padding:0 15px; display:flex; gap:8px; align-items:center; justify-content:center; font-size:15px; font-weight:520; color:var(--soft); white-space:nowrap}
+    nav button small {font-size:12px; font-weight:600; font-variant-numeric:tabular-nums}
+    nav button:hover,.choices button:hover {color:var(--ink); background:#e2e6ed}
+    :is(nav,.choices) button[aria-pressed=true] {background:white; color:var(--ink); font-weight:630; box-shadow:0 1px 4px #1d2f5029}
+    nav button[aria-pressed=true] small {color:var(--blue)}
+    .body {display:grid; grid-template-columns:31% minmax(0,1fr); min-height:475px}
+    aside {background:var(--paper); border-right:1px solid var(--line); padding:35px 21px 29px}
+    .eyebrow {font-size:14px; font-weight:620; color:var(--soft)}
+    aside>h2 {margin-inline-start:9px}
+    .jobs {display:grid; gap:6px; margin:16px 0 23px}
+    .job {gap:12px; text-align:start; width:100%; padding:15px 12px; border-radius:15px; line-height:1.45}
+    .job:hover {background:#e5e9ef}
+    .job[aria-pressed=true] {background:var(--blue); color:white}
+    .job .icon {width:39px; height:39px; display:grid; place-items:center; flex:none; font-weight:600; font-size:18px; background:#dce9ff; color:#2462a5; border-radius:12px}
+    .job[aria-pressed=true] .icon {color:var(--blue); background:white}
+    .job b {display:block; font-size:clamp(15px,1.57vw,18px); color:var(--ink); letter-spacing:-.02em}
+    .job small {display:block; color:var(--soft); margin-top:4px; font-size:14px}
+    .job[aria-pressed=true] :is(b,small) {color:white}
+    .jd {padding:21px 8px 0; border-top:1px solid var(--line)}
+    #jd {font-size:17px; margin-top:10px; line-height:1.88; text-wrap:pretty}
+    .pane {padding:35px 46px 27px; min-width:0; align-self:start}
+    .label-row {justify-content:space-between; gap:10px; margin-bottom:18px}
+    #section {color:var(--blue)}
+    .name {gap:8px; font-size:14px; color:var(--soft)}
     .name svg {width:18px; height:18px}
-    h1 {font-size:clamp(28px,3.25vw,39px); line-height:1.28; letter-spacing:-1px; color:var(--ink); margin-bottom:12px; text-wrap:balance}
+    h1 {font-size:clamp(27px,3.18vw,38px); line-height:1.28; letter-spacing:-.035em; color:var(--ink); margin-bottom:12px; text-wrap:balance}
     .tech {font-size:17px; color:var(--soft); word-spacing:4px; margin-bottom:23px}
     .excerpt {border-top:1px solid var(--line); padding-top:20px}
-    .excerpt p, .review p {line-height:1.82; font-size:clamp(17px,1.74vw,20px)}
-    .excerpt p + p {margin-top:15px}
+    .excerpt p,.review p {line-height:1.82; font-size:clamp(17px,1.74vw,20px)}
+    .excerpt p+p {margin-top:15px}
     .excerpt b {color:var(--ink); margin-right:12px}
-    mark {background:linear-gradient(transparent 47%,#d5f8ac 47%); color:var(--ink); font-weight:650}
+    mark {background:var(--selected); color:#004da7; font-weight:630; border-radius:.3em; padding:.055em .14em; white-space:nowrap}
     .review {font-size:17px; display:grid; gap:14px; margin-top:20px}
-    .review div {display:grid; grid-template-columns:66px 1fr; gap:5px; align-items:baseline}
+    .review div {display:grid; grid-template-columns:61px 1fr; gap:5px; align-items:baseline}
     .review b {font-size:15px; color:var(--soft)}
-    s {text-decoration-color:#a55740; background:#fff2e9}
-    .note {font-size:15px; color:var(--soft); margin-top:23px; padding:12px 16px; border-left:3px solid #8ab575; background:var(--paper)}
-    textarea {display:block; width:100%; border:1px solid #a1b9a8; resize:vertical; background:#fcfdfb; min-height:177px; padding:14px 18px; margin:20px 0 12px; line-height:1.85; font-size:18px; border-radius:8px}
+    s {text-decoration-color:#bc3931; color:#96251e; background:#fff0ee}
+    .note {font-size:15px; color:var(--soft); margin-top:20px; padding:12px 16px; border-radius:12px; background:var(--quiet)}
+    textarea {display:block; width:100%; border:1px solid #cdd4df; resize:vertical; background:#fff; min-height:169px; padding:14px 18px; margin:20px 0 12px; line-height:1.8; font-size:18px; border-radius:14px}
     .copy-tools {gap:18px; font-size:15px}
     .copy-tools span {margin-right:auto; color:var(--soft)}
-    .copy-tools button {font-weight:600; text-underline-offset:4px}
-    .copy-tools button:hover {text-decoration:underline}
-    .choices {gap:7px; flex-wrap:wrap; margin:18px 0}
-    .choices button {font-size:15px; padding:7px 13px; border-radius:6px; border:1px solid #c2d0c7}
-    .choices button[aria-pressed=true] {background:var(--forest); color:#fff; border-color:var(--forest)}
-    .choices button:hover:not([aria-pressed=true]) {background:var(--mint)}
+    .copy-tools button {font-weight:550; color:var(--blue); text-underline-offset:4px}
+    .copy-tools button:hover:enabled {text-decoration:underline}
+    .choices {width:fit-content; margin:18px 0; max-width:100%}
+    .choices button[aria-pressed=true] {color:var(--blue)}
     .route {margin:16px 0 0; padding:0; list-style:none}
     .route li {display:flex; gap:17px; align-items:baseline; padding:9px 0; font-size:17px; border-top:1px solid var(--line)}
     .route li b {color:var(--ink); flex:none}
-    .route li b::before {content:attr(data-order); color:#638378; margin-right:12px; font-weight:500; font-size:14px}
+    .route li b::before {content:attr(data-order); color:var(--blue); margin-right:12px; font-weight:570; font-size:14px}
     .route li span {color:var(--soft); font-size:16px}
-    .foot {min-height:78px; justify-content:space-between; border-top:1px solid var(--line); padding:12px 34px; gap:16px}
+    .foot {min-height:78px; justify-content:space-between; border-top:1px solid var(--line); padding:12px 31px; gap:16px}
     .progress {gap:10px; color:var(--soft); font-size:14px}
-    .progress svg {width:17px; height:17px}
-    .actions {gap:25px; font-size:16px; font-weight:600}
-    .next {padding:11px 21px; display:flex; align-items:center; gap:15px; background:var(--forest); color:white; border-radius:8px; line-height:1.5}
-    .next:hover {background:#1b5b46}
-    .next svg {color:var(--lime); transition:transform .18s}
-    .next:hover svg {transform:translateX(3px)}
-    .reveal {animation:reveal .26s ease-out both}
-    @keyframes reveal {from {opacity:.28; transform:translateY(7px)} to {opacity:1; transform:none}}
+    .progress svg {width:18px; height:18px; color:#127c50}
+    .actions {gap:25px; font-size:16px; font-weight:580}
+    #prev {color:var(--blue); min-height:44px}
+    .next {padding:11px 21px; display:flex; align-items:center; gap:12px; background:var(--blue); color:white; border-radius:24px; line-height:1.5}
+    .next:hover {background:#0057bf}
+    @media (prefers-reduced-motion:no-preference) {
+      button {transition:background-color .16s,color .16s,transform .16s}
+      .next svg {transition:transform .18s}
+      .next:hover svg {transform:translateX(3px)}
+      .reveal {animation:reveal .22s ease-out both}
+      @keyframes reveal {from {opacity:.4; transform:translateY(5px)} to {opacity:1; transform:none}}
+    }
     @media(min-width:1200px) and (min-height:700px) {
-      .shell {border-radius:16px; box-shadow:0 16px 60px #113c3215}
+      .shell {border-radius:22px; box-shadow:0 15px 60px #152f5718,0 0 0 1px #162c460d}
       .body {min-height:500px}
     }
     @media(max-width:970px) {
-      header {padding:0 24px}
-      nav {gap:19px}
-      nav button {font-size:15px}
+      header {padding:0 22px}
+      nav button {font-size:14px; padding:0 10px}
       .brand {font-size:19px}
       .pane {padding:32px 29px}
-      aside {padding:32px 16px}
-      .job {padding:11px 8px; gap:9px}
-      .job .icon {width:30px; height:30px}
+      aside {padding:32px 14px}
+      .job {padding:12px 10px; gap:9px}
+      .job .icon {width:32px; height:32px}
       #jd {font-size:16px}
     }
     @media(max-width:820px) {
       body {align-items:start; background:white}
-      header {height:auto; flex-direction:column; align-items:flex-start; gap:5px; padding:17px 22px 0}
-      nav {width:100%; height:52px; justify-content:space-between; gap:10px}
+      header {height:auto; flex-direction:column; align-items:flex-start; gap:16px; padding:16px 22px}
+      nav {width:100%; justify-content:space-between; gap:2px}
+      nav button {padding:0 4px; flex:1; min-height:39px}
       .brand {font-size:20px}
       .body {display:block; min-height:0}
       aside {padding:14px 22px 17px; border-right:none; border-bottom:1px solid var(--line)}
-      .jobs {margin:0; grid-template-columns:1fr 1fr; gap:8px}
+      .jobs {margin:0; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
       .job {padding:10px; gap:12px}
+      .job:not([aria-pressed=true]) {background:white}
       .job b {font-size:16px}
       .job small {font-size:13px}
       aside>h2 {display:none}
@@ -120,17 +127,17 @@
       .foot {padding:17px 22px}
     }
     @media(max-width:570px) {
-      .job .icon, nav button small {display:none}
-      header, aside, .pane, .foot {padding-left:16px; padding-right:16px}
-      .name, .eyebrow, .progress {font-size:13px}
-      nav button {font-size:14px}
+      .job .icon,nav button small {display:none}
+      header,aside,.pane,.foot {padding-inline:16px}
+      .name,.eyebrow,.progress {font-size:13px}
+      nav button {font-size:clamp(13px,3.68vw,15px)}
       .job b {font-size:14px; text-wrap:balance}
-      .job {align-items:flex-start}
+      .job {align-items:flex-start; min-width:0}
       .job small {font-size:12px}
       h1 {font-size:26px; margin-bottom:8px}
       .tech {font-size:15px; margin-bottom:18px; word-spacing:0}
       .excerpt {padding-top:15px}
-      .excerpt p, .review p, textarea {font-size:16px; line-height:1.72}
+      .excerpt p,.review p,textarea {font-size:16px; line-height:1.72}
       .foot {flex-direction:column-reverse; align-items:stretch}
       .progress {justify-content:center}
       .actions {justify-content:space-between; font-size:15px}
@@ -138,20 +145,23 @@
       .review div {grid-template-columns:49px 1fr; gap:7px}
       textarea {min-height:215px}
       .copy-tools {gap:12px; font-size:14px}
-      .choices button {font-size:14px; padding:6px 8px}
+      .choices {width:100%}
+      .choices button {flex:1; font-size:14px; padding:4px; min-height:40px}
       .route li {align-items:flex-start; flex-direction:column; gap:0}
       .route li span {padding-left:28px}
       .note {margin-top:16px; font-size:14px}
     }
-    @media(prefers-reduced-motion:reduce) {*, *::after {animation:none!important; transition:none!important}}
   </style>
 </head>
 <body>
   <main class="shell">
     <header>
       <div class="brand">
-        <svg aria-hidden="true" viewBox="0 0 34 36" width="30" height="32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="2" width="25" height="30" rx="4"/><path d="M9 10h11M9 17h6M17 24l5 5 11-13"/>
+        <svg aria-hidden="true" viewBox="0 0 64 64" width="36" height="36" fill="none">
+          <defs><linearGradient id="sky" x2=".3" y2="1"><stop stop-color="#47baff"/><stop offset="1" stop-color="#0060df"/></linearGradient></defs>
+          <rect width="64" height="64" rx="15" fill="url(#sky)"/>
+          <path d="M13 29 50 13c1-.4 2 .6 1.6 1.6L36 51c-.5 1.4-2.4 1.3-2.8 0l-5.6-14.2L13 31.8c-1.4-.5-1.4-2.3 0-2.8Z" fill="white"/>
+          <path d="m27 36 23-22-20 28Z" fill="#b6dfff"/>
         </svg>
         中文求职 Agent
       </div>
@@ -167,11 +177,11 @@
         <h2 class="eyebrow">切换目标岗位</h2>
         <div class="jobs" role="group" aria-label="目标岗位">
           <button class="job" aria-pressed="true">
-            <span class="icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/></svg></span>
+            <span class="icon" aria-hidden="true">纸</span>
             <span><b>RAG 应用开发<wbr>实习生</b><small>纸上实验室 · 北京</small></span>
           </button>
           <button class="job" aria-pressed="false">
-            <span class="icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></svg></span>
+            <span class="icon" aria-hidden="true">青</span>
             <span><b>Python 后端开发<wbr>实习生</b><small>青屿软件 · 北京</small></span>
           </button>
         </div>

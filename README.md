@@ -30,11 +30,13 @@
 **事实核对会改掉什么？** 检索岗的初稿把“空召回”写成了接口报错条件。[项目档案 PAGE-04](docs/examples/profile/项目事实档案/问页.md) 只记录了对应的回归测试。审查后，这项经历回到了测试部分。两份 PDF 都由工作台用同一套[虚构资料](docs/examples/profile/)生成，数字仅用于演示。
 
 <details>
-<summary><strong>展开工作台实机截图</strong>　查看 JD、简历编辑器和 ATS 匹配面板</summary>
+<summary><strong>查看工作台实机截图</strong>　对照岗位、编辑简历、检查关键词</summary>
 
 ![真实工作台中选中检索岗，右侧显示匹配项和待核对的关键词](docs/media/workbench.png)
 
-左侧切换岗位，中间直接改简历，右侧核对 JD、关键词、PDF 可读性和打招呼语。ATS 分数用于找出遗漏，无法预测招聘方的筛选结果。
+按 <kbd>Ctrl</kbd> + <kbd>K</kbd>（macOS 用 <kbd>⌘</kbd> + <kbd>K</kbd>）搜索已保存的岗位。选中岗位后，直接在中间改简历，右侧「匹配」可以定位关键词，「材料」可以编辑、复制打招呼语。ATS 分数用于找出遗漏，无法预测招聘方的筛选结果。
+
+两侧面板可以分别收起。窄屏上用「简历」和「岗位与材料」来回对照，点击放大按钮可以按实际宽度阅读和修改正文。
 
 </details>
 
@@ -59,7 +61,7 @@ py -3.11 tools/init_workspace.py
 
 ## BOSS 直聘批量投递
 
-从列表勾选已导出的岗位，逐份预览简历和招呼语，确认后顺序执行。工作台会核对材料版本和投递记录，避免重复联系。
+先在左侧筛选目标岗位，再打开「BOSS 批量投递」。逐份查看已导出的简历和招呼语，勾选后确认投递。工作台会核对材料版本和投递记录，按顺序联系招聘者。
 
 | 招聘端状态 | 批量流程 |
 | --- | --- |
@@ -89,7 +91,7 @@ flowchart LR
     J -. 回执 .-> C
 ```
 
-[前端界面](frontend/src/) · [生成与导出](jobsearch_agents/delivery/) · [模型与工具调用](jobsearch_agents/runtime/) · [中文工作流](markets/china/workflows/index.md) · [版本记录](CHANGELOG.md)
+[前端布局与交互](frontend/README.md) · [生成与导出](jobsearch_agents/delivery/) · [模型与工具调用](jobsearch_agents/runtime/) · [中文工作流](markets/china/workflows/index.md) · [版本记录](CHANGELOG.md)
 
 <details>
 <summary>命令行、开发检查与贡献</summary>

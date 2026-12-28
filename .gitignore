@@ -78,6 +78,9 @@ cover_letters/chinese/Cover_*.*
 !docs/media/workbench.png
 !docs/media/batch.png
 !docs/media/share.png
+!docs/media/compact-jobs.png
+!docs/media/compact-score.png
+!docs/media/compact-message.png
 .DS_Store
 Thumbs.db
 .vscode/

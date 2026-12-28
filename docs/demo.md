@@ -29,6 +29,16 @@
 
 ![工作台实机截图，左侧为岗位列表，中间为简历，右侧为 ATS 匹配结果](media/workbench.png)
 
+### 窄屏上怎么用
+
+点左上角打开岗位列表。选好岗位后，在「简历」和「岗位与材料」之间切换。右图中的「复制」会复制当前草稿，手动投递时可以直接使用。
+
+<p align="center">
+  <img width="31%" src="media/compact-jobs.png" alt="窄屏岗位抽屉和搜索框">
+  <img width="31%" src="media/compact-score.png" alt="窄屏下的 ATS 分项检查">
+  <img width="31%" src="media/compact-message.png" alt="编辑和复制打招呼语">
+</p>
+
 ### 提交前能看到什么
 
 ![BOSS 批量投递确认窗口，两个示例岗位各有对应的 PDF 和打招呼语，当前只可预览](media/batch.png)
