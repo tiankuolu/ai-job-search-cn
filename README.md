@@ -10,7 +10,7 @@
   <a href="#开发与实现">开发文档</a>
 </p>
 
-维护一份个人档案，把做过的项目和验证结果写清楚。每次加入一份 JD，工作台会挑选相关经历，调整简历的顺序和篇幅，起草打招呼语。你可以对照岗位原文编辑，导出 PDF 和图片，按岗位保留版本与申请记录。
+**中文求职 Agent** 是一个在本地运行的求职工作台。你维护一份个人档案，工作台根据每份岗位描述（JD）挑选项目、调整简历篇幅，起草打招呼语。你可以对照原文编辑，导出 PDF 和图片，按岗位保留版本与申请记录。
 
 [![离线演示动图。切换检索和后端岗位，对照事实、编辑打招呼语、预演投递分支。](docs/media/showcase.gif)](docs/demo.md)
 
@@ -85,8 +85,8 @@ flowchart LR
     E --> G[可编辑 HTML]
     G --> H[PDF 与 PNG]
     C <--> I[(SQLite 版本与状态)]
-    H -.用户确认.-> J[可选的本地招聘服务]
-    J -.回执.-> C
+    H -. 用户确认 .-> J[可选的本地招聘服务]
+    J -. 回执 .-> C
 ```
 
 [前端界面](frontend/src/) · [生成与导出](jobsearch_agents/delivery/) · [模型与工具调用](jobsearch_agents/runtime/) · [中文工作流](markets/china/workflows/index.md) · [版本记录](CHANGELOG.md)
