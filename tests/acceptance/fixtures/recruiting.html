@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>招聘服务离线测试</title>
+<body>
+<ul class="user-nav"><li class="nav-figure"><span class="label-text">示例用户</span></li></ul>
+<main></main>
+<script>
+  // Deliberately synthetic UI. It has no scripts, images, actions or resources on the network.
+  const main = document.querySelector("main")
+  const id = location.pathname.match(/job_detail\/(\w+)\.html/)?.[1] || new URL(location.href).searchParams.get("job")
+  const files = () => JSON.parse(localStorage.getItem("files") || "[]")
+  const note = (...args) => console.log("fixture:" + JSON.stringify(args))
+  async function digest(file) {
+    const buffer = await crypto.subtle.digest("SHA-256", await file.arrayBuffer())
+    return Array.from(new Uint8Array(buffer), n => n.toString(16).padStart(2, "0")).join("")
+  }
+  const links = ["alpha", "bravo"].map(key =>
+    '<li class="job-card-box"><a href="/job_detail/'+key+'.html?ka=personal_interest_job_'+key+'">'+key+'</a></li>')
+  const row = (type, html) => document.querySelector(".im-list").insertAdjacentHTML("beforeend",
+    '<li class="message-item '+type+'"><div class="message-content">'+html+'</div></li>')
+
+  function resume() {
+    main.innerHTML = '<section class="resume-attachment"><div class="resume-type-title">附件简历 '+files().length+'/3</div>'+
+      '<div class="sider-title-operate">附件操作</div><button id="add">上传简历</button>'+
+      '<a id="chooser" href="#">上传附件简历</a><input type="file" hidden>'+
+      files().map(name=>'<div class="annex-item"><span class="annex-content"><b title="'+name+'">'+name+'</b></span></div>').join('')+'</section>'
+    const input = main.querySelector("input")
+    main.querySelector("#chooser").onclick = e => {e.preventDefault(); input.click()}
+    input.onchange = async () => {
+      const file = input.files[0]
+      note("upload", file.name, await digest(file))
+      const confirmation = document.createElement("div")
+      confirmation.innerHTML = '<span>附件名称：'+file.name+'</span><button>确定添加</button>'
+      main.append(confirmation)
+      confirmation.querySelector("button").onclick = () => {
+        localStorage.setItem("files", JSON.stringify([...files(), file.name]))
+        resume()
+      }
+    }
+  }
+
+  function chat() {
+    const target = id==="mismatch" ? "somethingelse" : id
+    main.innerHTML = '<div class="chat-conversation"><a class="position-name" href="/job_detail/'+target+'.html">开发岗 '+id+'</a>'+
+      '<div class="chat-record"><ul class="im-list"></ul></div>'+
+      '<button id="pdf">发简历</button><div aria-label="发送图片"><input hidden type="file"></div>'+
+      '<textarea id="chat-input"></textarea><button type="send" class="btn-send">发送</button></div>'
+    const pdf = main.querySelector("#pdf")
+    if (["bravo","badimage","switched","nocopy"].includes(id)) pdf.disabled=true
+    if (id==="tooltip") pdf.title="双方回复后可用"
+    if (id==="auto") row("item-myself", '<span class="text-content">平台自动消息</span>')
+    if (id==="full") localStorage.setItem("files", JSON.stringify(["一.pdf","二.pdf","三.pdf"]))
+    pdf.onclick = () => {
+      const box = document.createElement("div")
+      box.className = "boss-dialog choose-resume-dialog"
+      box.innerHTML = files().map(name=>'<li class="list-item"><span class="resume-name">'+name+'</span></li>').join("")+
+        '<button class="btn-confirm">确定</button>'
+      main.append(box)
+      for(const item of box.querySelectorAll("li")) item.onclick = () => item.classList.add("selected")
+      box.querySelector("button").onclick = () => {
+        const name = box.querySelector(".selected .resume-name").textContent
+        note("pdf", id, name)
+        box.remove()
+        if(id!=="lost") row("item-system", "已发送附件简历 "+name)
+      }
+    }
+    const input=main.querySelector("input")
+    input.onchange = async () => {
+      const hash=await digest(input.files[0])
+      const preview=document.createElement("div")
+      preview.className="image-preview"
+      preview.innerHTML='<img width="40" height="80" alt="样例"><button>发送</button>'
+      main.append(preview)
+      preview.querySelector("button").onclick=()=>{
+        note("image",id,hash)
+        preview.remove()
+        row("item-myself", '<span class="message-image">图片</span>' +
+          (id==="badimage" ? '<i class="send-fail">发送失败</i>': ''))
+        if(id==="switched") main.querySelector(".position-name").href="/job_detail/other.html"
+      }
+    }
+    main.querySelector(".btn-send").onclick=()=>{
+      const message=main.querySelector("textarea").value
+      note("greeting",id,message)
+      row("item-myself", '<span class="text-content">'+message+'</span>')
+    }
+  }
+
+  if (location.hostname === "www.liepin.com") {
+    main.innerHTML = '<div class="header-quick-menu-username">示例</div>' +
+      '<a href="/job/101.shtml">招聘</a><div class="job-title">示例开发实习</div><div class="job-properties"><span>北京</span></div>' +
+      '<div class="company-info-container"><div class="company-card"><p class="name">示例企业</p></div></div>' +
+      '<div data-selector="job-intro-content">维护示例程序</div>'
+  } else if (location.hostname === "www.shixiseng.com") {
+    main.innerHTML = '<div class="login-status"><div class="logined"><p class="nickname">示例</p></div></div>' +
+      '<a href="/intern/inn_102">招聘</a><div class="new_job_name">示例开发实习</div>' +
+      '<div class="com-name">示例企业</div><div class="job_position">北京</div><div class="job_detail">维护示例程序</div>'
+  } else if (location.hostname === "www.nowcoder.com") {
+    main.innerHTML = '<p class="nc-nav-header-avatar">示例</p><input placeholder="请输入公司名或职位名搜索">' +
+      '<div class="job-card-item"><a href="/jobs/detail/103">招聘</a></div><h1 class="title">示例开发实习</h1>' +
+      '<div class="job-detail-wrap"><p class="tw-whitespace-pre-wrap">示例企业 · 招聘</p></div>' +
+      '<div class="info"><div class="extra"><span class="el-tooltip">北京</span></div></div>' +
+      '<div class="job-detail-infos">维护示例程序</div>'
+  } else if (id === "challenge") main.innerHTML = '<div class="verify-dialog">请完成安全验证</div>'
+  else if (location.pathname === "/web/geek/resume") resume()
+  else if(location.pathname === "/web/geek/chat") chat()
+  else if(location.pathname === "/web/geek/recommend" || location.pathname === "/web/geek/jobs")
+    main.innerHTML='<ul>'+links.join("")+'</ul>'
+  else if(id) {
+    main.innerHTML='<div class="job-banner"><div>招聘中</div><h1>开发岗 '+id+'</h1><p>北京 · 实习 · 本科</p></div>'+
+      '<a class="btn-startchat" href="#">'+(id==="prior"?"继续沟通":"立即沟通")+'</a>'+
+      '<div>职位描述</div><p class="job-sec-text">编写单元测试，参加技术评审。</p><div>公司基本信息</div>'+
+      '<div class="company-info"><span class="company-name">示例企业 '+id+'</span></div><div>工作地址</div><div>北京</div>'
+    main.querySelector(".btn-startchat").onclick=e=>{
+      e.preventDefault()
+      note("contact",id)
+      if(["bravo","mismatch"].includes(id)) window.open("/web/geek/chat?job="+id)
+      else chat()
+    }
+  }
+</script>
+</body></html>

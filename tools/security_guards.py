@@ -12,6 +12,9 @@ PRIVATE_PATHS = (
     'runs/trace.json',
     '求职材料/个人资料/candidate.md',
     'browser-data/Default/Cookies', 'cookies/session.json',
+    'runs/delivery/recruitment/browser-profile/Default/Cookies',
+    'runs/delivery/recruitment/receipts/example/result.json',
+    'url-browser/Default/Cookies', 'recruitment/receipts/example/result.json',
     'session.db', 'conversation.sqlite3', 'private.pem', 'private.key',
     'browser-profile/Default/Cookies', 'credentials.json', 'secrets/token.txt',
     'jobsearch-workspace/AGENTS.md', '个人资料/项目事实档案/index.json',
@@ -27,9 +30,10 @@ PUBLIC_PATHS = (
     'cover_letters/chinese/cover_example.tex',
     'docs/demo.html', 'docs/media/demo.zip', 'docs/media/showcase.mp4',
     'docs/examples/backend.pdf', 'docs/examples/retrieval.pdf',
+    'recruitment_service/service.py', 'recruitment_service/LICENSE', 'tools/check_recruitment.py',
 )
 PRIVATE_DIRECTORIES = {
-    'runs', '.artifacts', 'browser-data', 'browser-profile', 'user-data', 'cookies',
+    'runs', '.artifacts', 'browser-data', 'browser-profile', 'url-browser', 'user-data', 'cookies', 'receipts',
     'secrets', '求职材料', 'jobsearch-materials', 'jobsearch-workspace', '个人资料',
     '岗位记录', '面试准备',
 }

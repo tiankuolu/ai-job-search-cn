@@ -43,10 +43,11 @@ def _seed(service, root):
 
 
 @pytest.mark.skipif(not (ROOT / "frontend/dist/index.html").is_file(), reason="先构建工作台前端")
-def test_workspace_navigation_and_submission_guard(tmp_path):
-    app = create_app(ActionContext(tmp_path, tmp_path), tmp_path / "runs")
+@pytest.mark.parametrize("channel", [None, "msedge"], ids=["manual", "bundled"])
+def test_workspace_navigation_and_submission_guard(tmp_path, channel):
+    app = create_app(ActionContext(tmp_path, tmp_path), tmp_path / "runs", recruitment_channel=channel)
     _seed(app.state.delivery, tmp_path)
-    assert not app.state.delivery.snapshot()["configured"]
+    assert app.state.delivery.snapshot()["configured"] == bool(channel)
     failures = []
 
     with TestClient(app) as client, sync_playwright() as playwright:
@@ -77,6 +78,26 @@ def test_workspace_navigation_and_submission_guard(tmp_path):
         page.goto("http://testserver/")
         sidebar = page.locator("#job-list")
         expect(sidebar.locator(".job-list-item")).to_have_count(6)
+        if channel:
+            platforms = page.get_by_role("button", name="招聘平台", exact=False)
+            expect(platforms).to_contain_text("内置服务")
+            platforms.click()
+            settings = page.get_by_role("dialog")
+            expect(settings.get_by_text("请打开登录浏览器", exact=True)).to_be_visible()
+            expect(settings.get_by_role("button", name="打开登录浏览器")).to_be_enabled()
+            settings.get_by_role("button", name="检查登录状态").click()
+            expect(settings.get_by_role("button", name="检查登录状态")).to_be_enabled()
+            page.keyboard.press("Escape")
+            expect(settings).not_to_be_visible()
+            page.get_by_role("button", name="搜索岗位", exact=True).first.click()
+            expect(settings.get_by_text("当前只导入岗位", exact=False)).to_be_visible()
+            analyze = settings.get_by_role("checkbox", name="用 AI 分析 JD")
+            expect(analyze).not_to_be_checked()
+            settings.get_by_role("checkbox", name="搜索后自动准备已导入岗位的材料").check()
+            expect(analyze).to_be_checked()
+            expect(settings.get_by_role("button", name="搜索岗位")).to_be_disabled()
+            page.keyboard.press("Escape")
+            expect(settings).not_to_be_visible()
         page.keyboard.press("Control+k")
         search = page.get_by_role("searchbox")
         expect(search).to_be_focused()
@@ -99,6 +120,9 @@ def test_workspace_navigation_and_submission_guard(tmp_path):
         sidebar.get_by_role("button", name="BOSS 批量投递").click()
         dialog = page.get_by_role("dialog")
         expect(dialog.get_by_role("checkbox")).to_have_count(2)
+        if channel:
+            expect(dialog.get_by_role("button", name="打开登录浏览器")).to_be_enabled()
+            expect(dialog.get_by_role("button", name="检查登录状态")).to_be_enabled()
         dialog.get_by_role("button", name="全选").click()
         expect(dialog.get_by_role("button", name="确认并投递 2 个岗位")).to_be_disabled()
         assert dialog.evaluate("node => node.scrollWidth <= node.clientWidth")
@@ -106,4 +130,5 @@ def test_workspace_navigation_and_submission_guard(tmp_path):
         expect(dialog).not_to_be_visible()
         assert not failures
         assert not app.state.delivery.snapshot()["tasks"]
+        assert not (tmp_path / "runs" / "delivery" / "recruitment").exists()
         browser.close()

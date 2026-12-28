@@ -2,50 +2,43 @@
 
 [体验离线演示](docs/demo.md) · [交给编码智能体安装](docs/agent-install.md) · [返回首页](README.md)
 
-以下命令在 Windows PowerShell 中执行。仅查看示例可以直接打开 `docs/demo.html`。用自己的资料生成简历需要本地工作台和可用的模型，自动搜索或投递才需要额外接入招聘服务。
+以下命令在 Windows PowerShell 中执行。只看示例可直接打开 `docs/demo.html`。内置招聘服务随仓库提供，按 [PolyForm Noncommercial 1.0.0](recruitment_service/LICENSE) 许可使用。安装与离线自检不需要模型密钥或招聘账号。
 
 ## 安装工作台
 
-准备 Git、Python 3.11、Node.js 22 和 npm。默认使用本机 Edge 渲染 PDF，用 Poppler 的 `pdftoppm` 生成预览图。安装 Poppler 后，将包含 `pdftoppm.exe` 的目录加入 PATH，在新窗口检查。
+准备 Git、Python 3.11（带 `py` 启动器）、Node.js 22、npm 和 Edge。已有 Chrome 的用户也可选择 Chrome。导出图片优先用本机的 `pdftoppm`，找不到时自动用 Python 依赖中的 PyMuPDF。
 
 ```powershell
 git --version
 py -3.11 --version
 node --version
-npm --version
-Get-Command pdftoppm
+npm.cmd --version
 ```
 
 ```powershell
 git clone https://github.com/tiankuolu/ai-job-search-cn.git
 Set-Location ai-job-search-cn
-py -3.11 -m pip install -r requirements-web.txt
-npm --prefix frontend ci
-npm --prefix frontend run build
+.\start-integrated.ps1 -InstallDependencies -Check
 ```
 
-后续命令都从仓库根目录运行。首次使用也可以用 `.\start-web.ps1 -InstallDependencies` 完成依赖安装、构建和启动。该脚本通过 `py -3.11` 选择解释器。若使用独立虚拟环境，请用该环境的 `python -m pip install -r requirements-web.txt` 安装，完成前端构建后用同一解释器运行 `python -m jobsearch_agents.web`。
+安装阶段需要联网。脚本创建 `.venv`、安装 Python 和前端依赖、构建工作台。`-Check` 随后用隔离浏览器和虚构岗位测试搜索、PDF、图片、打招呼语及中断处理。完成后自动退出，不创建个人档案，不连接真实招聘平台。使用 Chrome 时给自检和启动命令都加上 `-BrowserChannel chrome`。
+
+想直接启动并手动填资料，可将上面的最后一行改为 `.\start-integrated.ps1 -InstallDependencies`。已有工作区或想从基版简历导入时，请先按下文准备资料，再启动工作台。后续命令都从仓库根目录运行。
 
 ## 准备自己的工作区
 
 默认工作区为仓库同级的 `jobsearch-workspace/`，资料放在其下的 `求职材料/个人资料/`。已有工作区时，先在当前窗口设置 `JOBSEARCH_WORKSPACE_ROOT` 和 `JOBSEARCH_MATERIALS_ROOT` 指向已有目录。每次启动新终端需要重新设置未持久化的环境变量。
 
-**手动填表**可以直接执行以下命令。如果希望从简历原文自动整理资料，请先看下一节，避免提前创建空白档案。
-
-```powershell
-py -3.11 tools/init_workspace.py
-```
-
-初始化脚本只创建缺失的规则、三份 Markdown 模板和一个空的项目索引，重复执行会保留已有内容。按[资料格式](docs/profile-format.md)填写姓名、教育经历、联系方式、求职偏好，以及至少两个项目的事实档案。空索引中的日期和项目列表需要本人核实后填写。
+**手动填表**可以直接[启动工作台](#启动工作台)。首次启动只创建缺失的规则、三份 Markdown 模板和一个空的项目索引，重复执行会保留已有内容。按[资料格式](docs/profile-format.md)填写姓名、教育经历、联系方式、求职偏好，以及至少两个项目的事实档案。空索引中的日期和项目列表需要本人核实后填写。
 
 ## 从已有简历开始
 
-先[配置模型](#配置模型)。将自己的简历正文另存为 UTF-8 纯文本，放在代码仓库外。以下命令只适用于尚无 `candidate.md`、`preferences.md`、`evidence.md` 的资料目录。
+先运行上面的安装自检，再按[配置模型](#配置模型)设置当前 PowerShell 窗口的环境变量。将简历正文另存为 UTF-8 纯文本，放在代码仓库外。以下命令只适用于尚无 `candidate.md`、`preferences.md`、`evidence.md` 的资料目录。
 
 ```powershell
 $resume = Read-Host '简历文本文件的完整路径'
-py -3.11 -m jobsearch_agents setup $resume
-py -3.11 tools/init_workspace.py
+.\.venv\Scripts\python.exe -m jobsearch_agents setup $resume
+.\.venv\Scripts\python.exe tools/init_workspace.py
 ```
 
 第一条 Python 命令会将简历文本交给当前模型，整理成三份资料。第二条补齐规则和项目索引。请对照原文检查输出，自己补充项目编号、技术栈、验证范围和证据来源。已存在的资料应直接编辑，避免丢失人工修订。
@@ -67,10 +60,13 @@ $env:JOBSEARCH_LLM_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 
 ## 启动工作台
 
 ```powershell
-.\start-web.ps1 -SkipBuild
+.\start-integrated.ps1 -SkipWebBuild
 ```
 
-打开 [http://127.0.0.1:8765](http://127.0.0.1:8765)。前端代码变化后运行 `.\start-web.ps1` 重新构建。按[第一次生成简历](docs/first-application.md)添加 JD 并导出，按 Ctrl+C 停止本次服务。
+打开 [http://127.0.0.1:8765](http://127.0.0.1:8765)。前端代码变化后去掉 `-SkipWebBuild` 重新构建。按 Ctrl+C 停止工作台和内置招聘浏览器。
+
+- **只想做简历**，按[第一次生成简历](docs/first-application.md)添加 JD 并导出，无需登录。也可以用 `.\start-web.ps1 -SkipBuild` 单独启动工作台，未配置外部服务时为手动模式。
+- **想搜岗位或投递**，点「招聘平台」，确认显示「内置服务」。选择 BOSS 直聘，点「打开登录浏览器」，在弹出的独立窗口本人扫码或验证。返回工作台点「检查登录状态」，显示「账号已登录」后即可搜索或导入收藏。默认只保存岗位，勾选 AI 分析或自动准备材料才需要配置模型和资料。首次投递建议只选一个岗位，核对材料、自动招呼设置与[实测范围](docs/automatic-delivery.md)后再决定是否投递。
 
 ## 用示例资料生成简历
 
@@ -83,9 +79,9 @@ $env:JOBSEARCH_WORKSPACE_ROOT = $demo
 $env:JOBSEARCH_MATERIALS_ROOT = Join-Path $demo 'materials'
 New-Item -ItemType Directory -Path $env:JOBSEARCH_MATERIALS_ROOT | Out-Null
 Copy-Item -LiteralPath 'docs/examples/profile' -Destination (Join-Path $env:JOBSEARCH_MATERIALS_ROOT '个人资料') -Recurse
-py -3.11 tools/init_workspace.py
-py -3.11 -m tools.make_resume --job docs/examples/retrieval.md --output (Join-Path $demo 'retrieval')
-py -3.11 -m tools.make_resume --job docs/examples/backend.md --output (Join-Path $demo 'backend')
+.\.venv\Scripts\python.exe tools/init_workspace.py
+.\.venv\Scripts\python.exe -m tools.make_resume --job docs/examples/retrieval.md --output (Join-Path $demo 'retrieval')
+.\.venv\Scripts\python.exe -m tools.make_resume --job docs/examples/backend.md --output (Join-Path $demo 'backend')
 Invoke-Item $demo
 ```
 
@@ -96,8 +92,9 @@ Invoke-Item $demo
 | 现象 | 处理 |
 | --- | --- |
 | 提示缺少项目档案或技术栈 | 检查 `index.json` 的日期、文件名、项目编号和每个档案开头的 `## 简历技术栈`，参照[完整示例](docs/examples/profile/)。 |
-| 提示找不到浏览器或 `pdftoppm` | 确认使用的浏览器已安装，在启动服务的同一终端运行 `Get-Command pdftoppm`。 |
-| 只想导出 PDF，页面提示未连接招聘服务 | 使用「添加 JD」手动输入岗位。独立模式可以生成和下载材料。 |
-| 想导入 BOSS 收藏或批量发送 | 先核对[招聘服务接口与适配要求](docs/automatic-delivery.md)。本仓库不包含该服务。 |
+| 浏览器无法启动 | 确认 Edge 已安装，或改用 `.\start-integrated.ps1 -BrowserChannel chrome -Check`。同一个工作区只开一个招聘浏览器。 |
+| 工作台显示「手动模式」 | 用 Ctrl+C 停掉原工作台，再运行 `.\start-integrated.ps1`。端口被其他程序占用时可加 `-Port 8766` 并访问新地址。 |
+| 自检通过，平台未登录或要求验证 | 自检只用模拟页面。本人在招聘浏览器完成登录和验证，保留登录页并重新检查状态。 |
+| 上传了附件，投递显示「待核实」 | 先查看平台对应会话。仅上传成功不代表对方已收到，请勿整批重发。 |
 
-命令行完整参数见 `py -3.11 -m jobsearch_agents --help`。还可以查看 [Codex](docs/codex.md)、[ZCode](docs/zcode.md)、[项目技能](.agents/skills/china-job-search/SKILL.md)与[开发检查](README.md#开发与实现)。
+命令行完整参数见 `.\.venv\Scripts\python.exe -m jobsearch_agents --help`。还可以查看 [Codex](docs/codex.md)、[ZCode](docs/zcode.md)、[项目技能](.agents/skills/china-job-search/SKILL.md)与[开发检查](README.md#开发与实现)。

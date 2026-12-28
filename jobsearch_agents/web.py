@@ -251,10 +251,12 @@ class RunStore:
         return sorted((self.summary(run_id) for run_id in ids), key=lambda item: item["created_at"], reverse=True)
 
 
-def create_app(ctx: ActionContext | None = None, runs_dir: Path | None = None) -> FastAPI:
+def create_app(ctx: ActionContext | None = None, runs_dir: Path | None = None, *,
+               recruitment_channel: str | None = None) -> FastAPI:
     context = ctx or default_context()
     store = RunStore(runs_dir or RUNS_DIR, context)
-    delivery = DeliveryService(context, runs_dir / "delivery" if runs_dir else None)
+    delivery = DeliveryService(context, runs_dir / "delivery" if runs_dir else None,
+                               recruitment_channel=recruitment_channel)
     delivery.lock = store.lock
     delivery.other_busy = lambda: any(record["status"] not in TERMINAL for record in store.records.values())
     store.delivery = delivery
@@ -269,9 +271,13 @@ def create_app(ctx: ActionContext | None = None, runs_dir: Path | None = None) -
         finally:
             stop.set()
             watcher.join(timeout=5)
-        store.executor.shutdown(wait=True)
-        delivery.executor.shutdown(wait=True)
-        delivery.url_importer.close()
+            store.executor.shutdown(wait=True)
+            delivery.executor.shutdown(wait=True)
+            try:
+                delivery.url_importer.close()
+            finally:
+                if delivery.recruitment is not None:
+                    delivery.recruitment.close()
 
     app = FastAPI(title="求职 Agent 工作台", lifespan=lifespan)
     app.state.store = store
@@ -382,6 +388,13 @@ def create_app(ctx: ActionContext | None = None, runs_dir: Path | None = None) -
 
 
 if __name__ == "__main__":
+    import argparse
     import uvicorn
 
-    uvicorn.run(create_app(), host="127.0.0.1", port=8765, access_log=False)
+    parser = argparse.ArgumentParser(description="本地求职工作台")
+    parser.add_argument("--recruitment-browser", choices=("msedge", "chrome", "chromium"),
+                        help="启用内置招聘服务，点击登录时才启动所选浏览器")
+    parser.add_argument("--port", type=int, default=8765, help="本机工作台端口")
+    args = parser.parse_args()
+    uvicorn.run(create_app(recruitment_channel=args.recruitment_browser),
+                host="127.0.0.1", port=args.port, access_log=False)

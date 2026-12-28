@@ -10,9 +10,10 @@
    docs/automatic-delivery.md 及启动脚本。检查已有目录、软件与配置，
    保留已有个人资料和手动修改。
 2. 检查 Git、Windows PowerShell、Python 3.11、Node.js 22、npm、
-   Edge 或 Chrome、Playwright 和 Poppler。使用系统包管理器及项目依赖文件
-   安装缺少的软件，运行版本命令确认可用。安装 requirements-web.txt，
-   执行 npm --prefix frontend ci 和 npm --prefix frontend run build。
+   Edge 或 Chrome。安装缺少的软件并检查版本。在仓库根目录运行
+   .\start-integrated.ps1 -InstallDependencies -Check
+   安装到 .venv、构建前端并执行隔离浏览器自检。使用 Chrome 时给自检和启动
+   命令都加 -BrowserChannel chrome。未安装 Poppler 时由 PyMuPDF 生成图片。
 3. 在代码目录外创建个人工作区，用 JOBSEARCH_WORKSPACE_ROOT 和
    JOBSEARCH_MATERIALS_ROOT 指定实际位置。用 tools/init_workspace.py 补齐缺少的资料与规则，
    依据我提供的简历、偏好和项目证据填写资料。姓名、联系方式、教育、到岗安排
@@ -25,13 +26,10 @@
    与密钥的安全输入方式。配置 JOBSEARCH_LLM_BASE_URL、JOBSEARCH_LLM_MODEL、
    JOBSEARCH_LLM_API_KEY，检查工具调用和 JSON 输出。密钥只保存在本地受保护
    的配置中，聊天回复与日志不得输出密钥值。
-6. 使用独立工作台时跳过本步。需要接入招聘服务且我提供了适配版源码时，
-   配置 JDK 21、Gradle 和兼容 /api/jobsearch/* 的 get_jobs 服务，
-   按 start-integrated.ps1 实际解析的目录检查源码、发行版数据库和构建产物。
-   使用 tools/setup_delivery.py 保存 Java、Gradle、浏览器和 pdftoppm 路径。
-   缺少适配服务或真实数据库时，列出需要我提供的内容及受影响功能，
-   继续完成其他可以真实验证的安装步骤。
-7. 启动工作台与已配置的本地服务，实际检查页面、接口、模型响应和公开示例
+6. 运行 .\start-integrated.ps1 -SkipWebBuild 启动工作台和内置招聘服务。
+   核实「招聘平台」显示「内置服务」。内置服务仅限非商业用途，无需另外安装
+   Java 服务或复制数据库。只有我明确选择原有 Java 适配版时才使用 -UseExternal。
+7. 实际检查页面、接口、模型响应和公开示例
    JD 导入。运行技能检查、隐私检查、相关测试和前端构建，修复安装与启动错误。
    招聘平台需要登录时，由我完成登录，再读取实际登录状态。
 8. 提供本地打开地址、实际安装版本、个人资料目录、已验证功能与待补充配置。
@@ -44,6 +42,6 @@
 - 模型接口地址、模型名称和安全输入的 API Key。
 - 真实简历、求职偏好、项目贡献与验证依据。
 - 已有工作区和资料目录的位置，以及需要保留的现有文件。
-- 接入完整招聘流程时，提供兼容的 `get_jobs` 服务源码、发行版数据库和工具位置；招聘账号由本人完成登录。
+- 需要搜索或投递时，使用自己的招聘账号在独立浏览器内完成登录与平台验证。无需给智能体提供账号密码或 Cookie。
 
 详见 [手动安装与运行](../SETUP.md)、[个人资料格式](profile-format.md) 和 [招聘服务配置](automatic-delivery.md)。

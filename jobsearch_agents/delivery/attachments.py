@@ -178,7 +178,8 @@ def check_requests(service, record, bridge, send):
                 result["message"] = "已匹配，待发送"
                 continue
             service.update_task(record, progress=f"正在复核附件 · {job['company']} · {job['title']}")
-            files = call("files")["files"]
+            inventory = call("files")
+            files = inventory["files"]
             with service.connect() as db:
                 managed = {r[0]: r[1:] for r in db.execute("SELECT name,stamp,path,sha FROM attachment_files ORDER BY rowid")}
             verified = {n: h for n, (stamp, path, h) in managed.items() if files.get(n) == stamp
@@ -192,9 +193,11 @@ def check_requests(service, record, bridge, send):
                     raise ValueError("同名附件与本地内容不同，请先核对")
             if verified.get(pdf.name) != sha:
                 remove = ""
+                if service.recruitment is not None and (pdf.name in files or len(files) >= inventory["capacity"]):
+                    raise ValueError("请手动整理 BOSS 附件栏，内置服务不会替换或删除已有文件")
                 if pdf.name in files:
                     remove = pdf.name
-                elif len(files) >= 3:
+                elif service.recruitment is None and len(files) >= 3:
                     candidates = [n for n in reversed(files) if n.endswith(".pdf")
                                   and not any(title in normalized(n) for title in pending)]
                     remove = next((n for n in candidates if n in verified), "")
@@ -239,7 +242,7 @@ def check_requests(service, record, bridge, send):
 
 def monitor(service, stop: Event):
     while not stop.wait(60):
-        if not (service.root / "attachments.enabled").exists():
+        if not service.attachment_monitor_flag.exists():
             continue
         try:
             if service.bridge().call("GET", "status").get("logged_in"):

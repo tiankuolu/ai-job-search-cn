@@ -1,15 +1,12 @@
 import json
-import shutil
-import subprocess
 from pathlib import Path
 from html import escape
 
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
 from lxml import html
-from PIL import Image
 
-from .resume import export_resume_pdf, normalize, verify_pdf_content
+from .resume import export_resume_pdf, normalize, render_preview, verify_pdf_content
 from .generation import Claim, ResumeDraft, source_facts
 from .keyword_placement import project_facts
 from .resume import Project, ResumePlan
@@ -149,14 +146,7 @@ def export_edited_resume(source: Path, output: Path, tools: dict, *, enforce_lay
     pdf = output / "简历.pdf"
     layout = export_resume_pdf(target, pdf, tools.get("browser_channel", "msedge"), enforce_layout=enforce_layout)
     checks = verify_pdf_content(pdf, expected, links, enforce_layout=enforce_layout)
-    pdftoppm = tools.get("pdftoppm") or shutil.which("pdftoppm")
-    if pdftoppm is None:
-        raise FileNotFoundError("简历预览需要 Poppler pdftoppm")
-    subprocess.run([pdftoppm, "-png", "-scale-to", "2200", "-singlefile", str(pdf), str(output / "简历")],
-                   check=True, capture_output=True)
-    image = output / "简历.png"
-    with Image.open(image) as preview:
-        preview.verify()
+    image = render_preview(pdf, tools)
     checks.update(layout=layout, template="ASu", editable_html=True, human_edited=not enforce_layout)
     (output / "checks.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"html": str(target), "pdf": str(pdf), "image": str(image), "checks": checks}

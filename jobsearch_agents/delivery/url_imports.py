@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 from pydantic import HttpUrl, TypeAdapter
 
 from .imports import JobFields, structure_job
+from .filenames import native_path
 
 
 JOB_STATES = {"招聘中", "最新", "职位已关闭", "职位已下线", "职位已暂停", "职位已停止招聘", "该职位已关闭", "该职位已下线"}
@@ -54,9 +55,10 @@ def boss_job_document(detail: dict, url: str) -> tuple[str, dict]:
 
 
 class URLJobImporter:
-    def __init__(self, root: Path, bridge):
+    def __init__(self, root: Path, bridge, channel: str = "msedge"):
         self.root = root
         self.bridge = bridge
+        self.channel = channel
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="jd-browser")
         self.playwright = None
         self.context = None
@@ -87,7 +89,7 @@ class URLJobImporter:
             profile.mkdir(parents=True, exist_ok=True)
             self.playwright = sync_playwright().start()
             self.context = self.playwright.chromium.launch_persistent_context(
-                str(profile), channel="msedge", headless=False,
+                str(native_path(profile)), channel=self.channel, headless=False,
                 viewport={"width": 1280, "height": 900}, locale="zh-CN")
         if self.page is None or self.page.is_closed():
             self.page = self.context.new_page()

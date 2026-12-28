@@ -18,7 +18,7 @@
   <a href="#快速开始">快速开始</a>
 </p>
 
-> 批量搜索和自动投递需要另接[本地招聘服务](docs/automatic-delivery.md)，仓库未附带该服务。离线演示无需登录，不会联系招聘者。
+> **仓库已内置[招聘服务](docs/automatic-delivery.md)。** 克隆后一条命令安装并启动工作台，用自己的 BOSS 账号登录即可搜索岗位、导入收藏。无需另装 Java、Gradle 或下载数据库。内置服务仅限非商业用途。
 
 [![从检索岗切换到后端岗，查看不同的简历和打招呼语，再预演批量投递。](docs/media/showcase.gif)](docs/demo.md)
 
@@ -28,7 +28,7 @@
 
 把这些条件写进[求职偏好](docs/examples/profile/preferences.md)，再把做过的项目、自己负责的部分和能核实的结果整理进[个人资料](docs/profile-format.md)。以后换一家投，就不用从头介绍自己了。
 
-1. **批量找岗位。** 接入招聘服务后，选 BOSS 直聘、实习僧、猎聘或牛客，输入多个关键词，一次最多读取 100 个岗位。当前搜索面向北京实习岗，也可以直接导入 BOSS 收藏。
+1. **批量找岗位。** 选 BOSS 直聘、实习僧、猎聘或牛客，登录后输入多个关键词，一次最多读取 100 个岗位。当前搜索面向北京实习岗，也可以直接导入 BOSS 收藏。只导入岗位无需 API Key。
 2. **逐份核对 JD。** AI 对照你的经历和到岗安排，区分硬性条件和加分项。比如「每周至少到岗 5 天」和你的时间有冲突。遇到「有 FAISS 经验优先」，AI 会从项目档案里找你实际用过它的经历。
 3. **按岗准备材料。** 勾选「搜索后自动准备已导入岗位的材料」，AI 会为每个导入的岗位挑选相关经历，调整项目顺序，写好简历和打招呼语。投递前可以逐份修改、确认并导出。
 
@@ -78,28 +78,31 @@
 
 ![BOSS 批量投递确认窗口，逐个核对岗位、简历和打招呼语](docs/media/batch.png)
 
-图片简历和打招呼语已在真实会话中核实。直接发送 PDF 给招聘者的流程已通过接口测试，仍待真实会话验证。[查看招聘服务接入要求、实测记录和中断恢复方法](docs/automatic-delivery.md)
+内置服务已用真实浏览器和本地模拟页面验证两种发送顺序，仍待真实会话验证。旧版外部服务曾在三个真实会话中核实图片简历和打招呼语。[查看验证范围、平台限制和中断恢复方法](docs/automatic-delivery.md)
 
 ## 快速开始
 
 **先试用。** 下载[离线演示包](https://github.com/tiankuolu/ai-job-search-cn/raw/refs/heads/main/docs/media/demo.zip)，解压后打开 `demo.html`，无需安装、登录或 API Key。已克隆仓库的读者可以直接打开 [docs/demo.html](docs/demo.html)。
 
-**用自己的资料。** 准备好 Windows PowerShell、Git、Python 3.11、Node.js 22 和 npm。导出简历还需要 Edge 和可从命令行运行的 Poppler `pdftoppm`。已有基版简历文本的读者，请先看[从已有简历开始](SETUP.md#从已有简历开始)，在创建空白资料前导入。
+**用自己的资料。** 准备好 Windows PowerShell、Git、Python 3.11、Node.js 22、npm 和 Edge。想让 AI 从基版简历文本生成个人档案，请先看[从已有简历开始](SETUP.md#从已有简历开始)。手动填写资料可直接运行以下命令。
 
 ```powershell
 git clone https://github.com/tiankuolu/ai-job-search-cn.git
 Set-Location ai-job-search-cn
-py -3.11 tools/init_workspace.py
-.\start-web.ps1 -InstallDependencies
+.\start-integrated.ps1 -InstallDependencies
 ```
 
-打开 [127.0.0.1:8765](http://127.0.0.1:8765)，在「设置 → 模型与连接」配置模型。按[资料格式](docs/profile-format.md)填写个人信息和至少两个项目的事实档案。即使没有接入招聘服务，也可以手动添加 JD、生成材料并下载简历。
+1. 打开 [127.0.0.1:8765](http://127.0.0.1:8765)，点「招聘平台 → 打开登录浏览器」，本人扫码登录 BOSS 直聘，返回工作台点「检查登录状态」。现在就能搜索岗位或导入收藏。只做简历可以跳过登录，手动添加 JD。
+2. 要让 AI 分析 JD、写简历和打招呼语，在「设置 → 模型与连接」配置模型，按[资料格式](docs/profile-format.md)填写个人信息和至少两个项目的事实档案。
+3. 选中岗位生成材料，在「BOSS 批量投递」核对公司、简历和打招呼语。**只有确认投递后才会联系招聘者。**
+
+以后运行 `.\start-integrated.ps1` 即可。想先验证安装，可运行 `.\start-integrated.ps1 -Check`，用虚构资料离线测试，不登录平台、不联系招聘者。
 
 [完整安装说明](SETUP.md)　·　[交给编码智能体安装](docs/agent-install.md)　·　[第一次生成简历](docs/first-application.md)
 
 ## 数据与隐私
 
-个人材料默认放在仓库同级的 `jobsearch-workspace/求职材料/`。`runs/` 保存任务、模型输入输出和材料版本，`.artifacts/` 保存开发中间文件。使用远程模型时，当前任务所需的 JD、个人资料和项目内容会发给你选择的服务商。分享日志、截图或提交问题前请先脱敏。
+个人材料默认放在仓库同级的 `jobsearch-workspace/求职材料/`。`runs/` 保存任务、模型输入输出和材料版本，其中 `delivery/recruitment/` 保存独立浏览器的登录资料和投递回执。`.artifacts/` 保存开发中间文件。这些目录不随仓库分发。使用远程模型时，当前任务所需的 JD、个人资料和项目内容会发给你选择的服务商。分享日志、截图或提交问题前请先脱敏。
 
 ## 开发与实现
 
@@ -113,24 +116,26 @@ flowchart LR
     E --> G[可编辑 HTML]
     G --> H[PDF 与 PNG]
     C <--> I[(SQLite 版本与状态)]
-    H -. 用户确认 .-> J[可选的本地招聘服务]
+    H -. 用户确认 .-> J[内置招聘服务]
     J -. 回执 .-> C
 ```
 
-[前端布局与交互](frontend/README.md) · [生成与导出](jobsearch_agents/delivery/) · [模型与工具调用](jobsearch_agents/runtime/) · [中文工作流](markets/china/workflows/index.md) · [版本记录](CHANGELOG.md)
+[前端布局与交互](frontend/README.md) · [生成与导出](jobsearch_agents/delivery/) · [招聘服务](recruitment_service/) · [模型与工具调用](jobsearch_agents/runtime/) · [中文工作流](markets/china/workflows/index.md) · [版本记录](CHANGELOG.md)
 
 <details>
 <summary>命令行、开发检查与贡献</summary>
 
-命令行还支持分析、排序、调研、求职状态和面试练习。用 `py -3.11 -m jobsearch_agents --help` 查看全部命令。按[安装说明](SETUP.md)配置工作台后，在仓库根目录运行以下检查。首页测试会读取前端构建产物，请先构建再运行 Python 测试。
+命令行还支持分析、排序、调研、求职状态和面试练习。用 `.\.venv\Scripts\python.exe -m jobsearch_agents --help` 查看全部命令。按[安装说明](SETUP.md)配置工作台后，在仓库根目录运行以下检查。首页测试会读取前端构建产物，请先构建再运行 Python 测试。
 
 ```powershell
-py -3.11 tools/lint_skills.py
-py -3.11 tools/security_guards.py
-py -3.11 tools/check_ui_contract.py --check
+$python = '.\.venv\Scripts\python.exe'
+& $python tools/lint_skills.py
+& $python tools/security_guards.py
+& $python tools/check_ui_contract.py --check
 npm --prefix frontend test
 npm --prefix frontend run build
-py -3.11 -m pytest -q --basetemp=.artifacts/pytest
+& $python -m pytest -q --basetemp=.artifacts/pytest
+.\start-integrated.ps1 -SkipWebBuild -Check
 ```
 
 欢迎提交 [Issue](https://github.com/tiankuolu/ai-job-search-cn/issues) 或 [Pull Request](https://github.com/tiankuolu/ai-job-search-cn/pulls)。请提供可复现的操作步骤、运行环境和脱敏后的结果。涉及真实模型、招聘账号或发送的验证请先阅读 [AGENTS.md](AGENTS.md) 和[接入说明](docs/automatic-delivery.md)。
@@ -139,4 +144,6 @@ py -3.11 -m pytest -q --basetemp=.artifacts/pytest
 
 ## 来源与许可
 
-项目基于 [MadsLorentzen/ai-job-search](https://github.com/MadsLorentzen/ai-job-search) 开发，保留 [MIT 许可](LICENSE)。简历规范、模板和编辑组件来自 [ASu-skills](third_party/asu-skills/SOURCE.md)。匹配、选材与部分模型接入代码改编自 [Resume Matcher](third_party/resume-matcher/SOURCE.md)，沿用其 Apache 2.0 许可。独立招聘服务遵循各自的许可。
+项目基于 [MadsLorentzen/ai-job-search](https://github.com/MadsLorentzen/ai-job-search) 开发，保留 [MIT 许可](LICENSE)。简历规范、模板和编辑组件来自 [ASu-skills](third_party/asu-skills/SOURCE.md)。匹配、选材与部分模型接入代码改编自 [Resume Matcher](third_party/resume-matcher/SOURCE.md)，沿用其 Apache 2.0 许可。
+
+[内置招聘服务](recruitment_service/NOTICE.md) 参考 [get_jobs](https://github.com/loks666/get_jobs) 及工作台适配版，用 Python 和 Playwright 实现。该目录单独采用 [PolyForm Noncommercial 1.0.0](recruitment_service/LICENSE)，**仅限非商业用途**。

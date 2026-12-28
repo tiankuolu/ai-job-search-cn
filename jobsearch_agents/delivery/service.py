@@ -19,7 +19,7 @@ from ..config import LLMConfig
 from ..model_settings import ModelSettings
 from ..runtime import OpenAICompatClient
 from ..runtime.trace import Trace
-from .bridge import GetJobsBridge
+from .bridge import GetJobsBridge, RecruitmentBridge
 from .boss_favorites import boss_job_id, favorite_job_links, same_boss_job
 from .concurrency import TaskExecutor
 from .storage import WorkspaceStore, delivery_root
@@ -72,11 +72,18 @@ def task_worker_alive(pid: int | None) -> bool:
 
 
 class DeliveryService(WorkspaceStore):
-    def __init__(self, ctx: ActionContext, root: Path | None = None, *, recover_tasks: bool = True):
+    def __init__(self, ctx: ActionContext, root: Path | None = None, *, recover_tasks: bool = True,
+                 recruitment_channel: str | None = None):
         super().__init__(root or delivery_root(ctx), ctx)
         self.lock = threading.RLock()
         self.other_busy = lambda: False
-        self.url_importer = URLJobImporter(self.root, self.bridge)
+        self.recruitment = None
+        if recruitment_channel:
+            from recruitment_service import RecruitmentService
+            self.recruitment = RecruitmentService(self.root, recruitment_channel)
+        # An opt-in for an external browser must not follow a user into a new browser profile.
+        self.attachment_monitor_flag = self.root / ("bundled-attachments.enabled" if recruitment_channel else "attachments.enabled")
+        self.url_importer = URLJobImporter(self.root, self.bridge, recruitment_channel or "msedge")
         self.executor = TaskExecutor("delivery")
         if recover_tasks:
             with self.connect() as db:
@@ -111,10 +118,20 @@ class DeliveryService(WorkspaceStore):
             self.save("jobs", identifier, job)
             return {"manual_sent_at": job.get("manual_sent_at")}
 
-    def bridge(self):
+    @property
+    def recruitment_configured(self) -> bool:
+        return self.recruitment is not None or (self.root / "settings.json").is_file()
+
+    def bridge(self) -> RecruitmentBridge:
+        if self.recruitment is not None:
+            return self.recruitment
+        if not self.recruitment_configured:
+            raise ValueError("请使用 start-integrated.ps1 启动内置招聘服务")
         return GetJobsBridge(self.root / "settings.json")
 
     def render_tools(self):
+        if self.recruitment is not None:
+            return {"browser_channel": self.recruitment.channel}
         settings = self.root / "settings.json"
         if settings.is_file():
             return json.loads(settings.read_text(encoding="utf-8"))["tools"]
@@ -123,8 +140,9 @@ class DeliveryService(WorkspaceStore):
     def snapshot(self):
         jobs = [{key: value for key, value in job.items() if key not in {"jd_text", "evaluation_report"}}
                 for job in self.list("jobs")]
-        return {"configured": (self.root / "settings.json").is_file(),
-                **({"attachment_monitor": True} if (self.root / "attachments.enabled").exists() else {}),
+        return {"configured": self.recruitment_configured,
+                **({"recruitment_service": "bundled"} if self.recruitment is not None else {}),
+                **({"attachment_monitor": True} if self.attachment_monitor_flag.exists() else {}),
                 "jobs": jobs, "packages": self.list("packages"), "tasks": self.list("tasks")}
 
     def task_jobs(self, record: dict) -> set[str]:
@@ -164,7 +182,7 @@ class DeliveryService(WorkspaceStore):
                     pass
         return {**result, "job_id": job["id"]}
 
-    def apply_boss_url(self, record: dict, url: str, bridge: GetJobsBridge, *, all_open: bool = False) -> dict:
+    def apply_boss_url(self, record: dict, url: str, bridge: RecruitmentBridge, *, all_open: bool = False) -> dict:
         bridge.require_login("boss")
         self.update_task(record, progress="正在读取 BOSS 岗位原文…")
         detail = bridge.call("POST", "detail", {"url": url})
@@ -242,7 +260,7 @@ class DeliveryService(WorkspaceStore):
         self.save("jobs", record["id"], record)
         return record
 
-    def import_boss_favorites(self, record: dict, pages: int, bridge: GetJobsBridge) -> dict:
+    def import_boss_favorites(self, record: dict, pages: int, bridge: RecruitmentBridge) -> dict:
         imported, failures = [], []
         seen = set()
         scanned, skipped = 0, 0
@@ -624,7 +642,9 @@ class DeliveryService(WorkspaceStore):
                 if urlsplit(url).scheme != "https" or urlsplit(url).port not in (None, 443) or not boss_job_id(url):
                     raise ValueError("请填写 BOSS 直聘具体岗位的 HTTPS 详情链接")
                 self.bridge().require_login("boss")
-            if action in {"search", "prepare", "analyze", "website_projects", "english_resume", "self_description"} or (action == "boss-apply" and not data.get("all_open")):
+            if (action in {"prepare", "analyze", "website_projects", "english_resume", "self_description"}
+                    or (action == "search" and not data.get("import_only"))
+                    or (action == "boss-apply" and not data.get("all_open"))):
                 config = LLMConfig(self.root).require()
                 if action in {"search", "prepare"} and config.content_language == "en":
                     data = {**data, "include_english_resume": True}
@@ -691,27 +711,39 @@ class DeliveryService(WorkspaceStore):
             self.update_task(record, progress="正在浏览招聘网站并读取完整 JD")
             endpoint = "search" if platform == "boss" else f"platforms/{platform}/search"
             jobs = bridge.call("POST", endpoint, {"keywords": data["keywords"], "city": "101010100", "limit": data["limit"]})
-            client = OpenAICompatClient(LLMConfig(self.root))
-            profile = self.ctx.read_resume_profile()
-            workspace_rules = (self.ctx.repo_root / "AGENTS.md").read_text(encoding="utf-8")
-            trace = Trace(RUNS_DIR, "analyze")
+            import_only = data.get("import_only", False)
+            if not import_only:
+                client = OpenAICompatClient(LLMConfig(self.root))
+                profile = self.ctx.read_resume_profile()
+                workspace_rules = (self.ctx.repo_root / "AGENTS.md").read_text(encoding="utf-8")
+                trace = Trace(RUNS_DIR, "analyze")
             imported = []
+            known = self.list("jobs") if import_only else []
             for source in jobs:
                 identifier = hashlib.sha256((platform + ":" + source["platform_id"]).encode()).hexdigest()[:24]
+                if import_only and any(item["id"] == identifier or
+                                       (platform == "boss" and same_boss_job(item, source["url"], source))
+                                       for item in known):
+                    continue
                 if not self.claim_search_job(record, identifier):
                     continue
-                self.update_task(record, current_job_id=identifier, progress=f"正在分析 JD：{source['company']} · {source['title']}")
+                action = "导入" if import_only else "分析"
+                self.update_task(record, current_job_id=identifier, progress=f"正在{action} JD：{source['company']} · {source['title']}")
                 self.ctx.inbox_dir.mkdir(parents=True, exist_ok=True)
                 path = self.ctx.inbox_dir / f"{platform.upper()}-{identifier}.md"
                 body = (f"# {source['title']} @ {source['company']}\n\n"
                         f"来源：{source['url']}\n\n核查时间：{now()}\n\n"
                         f"地点：{source['city']}\n\n薪资：{source['salary']}\n\n"
                         f"## 岗位原文\n\n{source['description']}\n")
-                decision = analyze_job(client, trace, profile, workspace_rules, body, identifier)
+                if import_only:
+                    match = {"status": "pending", "eligible": False, "reason": "岗位已导入，可按需分析 JD。",
+                             "evidence": "岗位分析完成后显示相关项目依据。"}
+                else:
+                    decision = analyze_job(client, trace, profile, workspace_rules, body, identifier)
+                    match = {**decision, "status": "completed",
+                             "input_sha256": analysis_input_hash(client.config, profile, workspace_rules, body)}
                 if not path.exists():
                     path.write_text(body, encoding="utf-8")
-                match = {**decision, "status": "completed",
-                         "input_sha256": analysis_input_hash(client.config, profile, workspace_rules, body)}
                 job = {**source, "id": identifier, "platform": platform, "jd_path": str(path),
                        "match": match, "jd_text": body, "fetched_at": now()}
                 try:
@@ -720,11 +752,15 @@ class DeliveryService(WorkspaceStore):
                     saved_at = None
                 if saved_at:
                     job["manual_sent_at"] = saved_at
-                job["evaluation_report"] = render_evaluation(job, decision)
+                if import_only:
+                    known.append(job)
+                else:
+                    job["evaluation_report"] = render_evaluation(job, decision)
                 self.save("jobs", identifier, job)
                 imported.append(identifier)
-                trace.save()
-            if data.get("prepare", False):
+                if not import_only:
+                    trace.save()
+            if not import_only and data.get("prepare", False):
                 self.update_task(record, job_ids=[], current_job_id=None)
                 preparation = self.submit("prepare", {"job_ids": imported,
                     "include_website_projects": data.get("include_website_projects", False),
@@ -919,7 +955,8 @@ class DeliveryService(WorkspaceStore):
             except (ValueError, OSError, httpx.HTTPError) as exc:
                 p = self.get("packages", key)
                 items.append({"id": key, "status": p["status"], "error": str(exc)})
-                if isinstance(exc, httpx.HTTPError) or "登录" in str(exc) or "扫码" in str(exc) or str(exc).startswith("请更新并重启 get_jobs"):
+                if (isinstance(exc, httpx.HTTPError) or any(word in str(exc) for word in ("登录", "扫码", "人工验证", "限制了访问"))
+                        or str(exc).startswith("请更新并重启 get_jobs")):
                     break
         return {"items": items, "remaining": len(keys) - len(items)}
 
@@ -937,6 +974,8 @@ class DeliveryService(WorkspaceStore):
                 continue
             if package.get("platform") not in PLATFORM_NAMES or not package.get("url"):
                 raise ValueError("该岗位没有可自动投递的平台链接，请下载材料后完成申请")
+            if self.recruitment is not None and package["platform"] != "boss":
+                raise ValueError("当前平台仅支持搜索，请检查材料后前往招聘网站申请")
             if not package.get("checks", {}).get("human_edited") and package.get("checks", {}).get("layout", {}).get("fill_percent", 0) < MIN_FILL_PERCENT:
                 raise ValueError("简历正文尚未达到单页占用要求，请重新生成材料")
             self.require_unsent_job(self.get("jobs", package["job_id"]))
@@ -972,6 +1011,8 @@ class DeliveryService(WorkspaceStore):
                        "greeting": package["greeting"], "imagePath": package["image"], "pdfPath": package["pdf"]}
             if platform == "boss":
                 payload.update(company=package["company"], jobTitle=package["title"])
+                if self.recruitment is not None:
+                    payload["imageSha256"] = package["image_sha256"]
                 if attachment:
                     payload.update(pdfPath=str(attachment), pdfSha256=package["delivery_pdf_sha256"])
             try:

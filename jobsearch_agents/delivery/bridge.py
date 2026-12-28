@@ -1,10 +1,17 @@
 import json
 from pathlib import Path
+from typing import Protocol
 from urllib.parse import urlsplit
 
 import httpx
 
 from .platforms import PLATFORM_NAMES
+
+
+class RecruitmentBridge(Protocol):
+    def require_login(self, platform: str) -> dict: ...
+
+    def call(self, method: str, endpoint: str, data: dict | None = None): ...
 
 
 class GetJobsBridge:

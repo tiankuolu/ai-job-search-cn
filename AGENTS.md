@@ -29,6 +29,7 @@ Python 入口为 `py -3.11 -m jobsearch_agents --help`，支持岗位搜索、�
 简历必须写满 A4 一页，正文占可用高度的 95% 至 100%，目标为 97% 至 99%，最小字号为 9pt。根据实际版面补充有事实依据的相关内容，经过内容审查与版面检查后交付。
 模型配置来自 `JOBSEARCH_LLM_BASE_URL`、`JOBSEARCH_LLM_MODEL`、`JOBSEARCH_LLM_API_KEY`。设置 `JOBSEARCH_DEEPSEEK_ENV_FILE` 时，从指定文件读取 `DEEPSEEK_BASE_URL` 与 `DEEPSEEK_API_KEY`。禁止输出密钥。
 不同岗位的分析、生成和导出可并行执行，渲染浏览器最多同时打开四个会话。同一岗位操作互斥，招聘浏览器操作互斥。新增任务类型需要检查岗位和浏览器资源的保护规则。
+`start-integrated.ps1` 默认启动 `recruitment_service/` 中的内置招聘服务。开发时用 `.\start-integrated.ps1 -Check` 在隔离浏览器验证流程，保留该目录的非商业许可和来源声明。真实平台登录及发送记录仅保存在本地。模拟页面结果与真实招聘会话结果分开说明。
 Codex、ZCode 使用 `.agents/skills/china-job-search/SKILL.md` 和 `markets/china/workflows/index.md`。
 工作流和 Python 提示词共同遵循根目录求职要求；修改规则时分别检查两处实际行为。
 

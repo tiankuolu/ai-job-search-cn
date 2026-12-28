@@ -28,7 +28,7 @@ type FavoritesResult = { imported: string[]; skipped: number; pages_scanned: num
 type BatchReport = { remaining: number; items: {id: string; status: string; error?: string}[] };
 type Task = { id: string; action: string; status: string; progress: string; error: string | null; created_at: string; job_ids?: string[]; package_ids?: string[]; current_job_id?: string; platform?: Platform; result?: BatchReport | FavoritesResult | AttachmentReport | null };
 type AttachmentReport = { scanned: number; items: { contact: string; title: string; filename?: string; message: string }[] };
-type Snapshot = { attachment_monitor?: boolean; configured: boolean; jobs: Job[]; packages: Package[]; tasks: Task[] };
+type Snapshot = { recruitment_service?: 'bundled'; attachment_monitor?: boolean; configured: boolean; jobs: Job[]; packages: Package[]; tasks: Task[] };
 type Panel = 'jd' | 'ats' | 'pdf' | 'materials' | 'versions' | 'application';
 const inspectorTabs = [
   ['jd', '岗位 JD', 'Job description', '岗位', 'Job', BriefcaseBusiness],
@@ -74,12 +74,14 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
   const inspectorArea = useRef<HTMLDivElement>(null);
   const documentArea = useRef<HTMLElement>(null);
   const [bossApplyTaskId, setBossApplyTaskId] = useState('');
+  const [loginTaskId, setLoginTaskId] = useState('');
   const [deletingJob, setDeletingJob] = useState(false);
   const [platform, setPlatform] = useState<Platform>('boss');
   const [keywords, setKeywords] = useState('Agent 应用开发,科研 Agent,Python 后端');
   const [limit, setLimit] = useState(10);
   const [favoritePages, setFavoritePages] = useState(2);
   const [prepare, setPrepare] = useState(false);
+  const [analyzeSearch, setAnalyzeSearch] = useState(false);
   const [includeWebsiteProjects, setIncludeWebsiteProjects] = useState(false);
   const [includeEnglishResume, setIncludeEnglishResume] = useState(false);
   const [includeSelfDescription, setIncludeSelfDescription] = useState(false);
@@ -137,6 +139,7 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
   const failure = jobTask && ['failed', 'interrupted'].includes(jobTask.status) ? jobTask : undefined;
   const latestTask = snapshot?.tasks[0];
   const bossApplyTask = snapshot?.tasks.find(task => task.id === bossApplyTaskId);
+  const loginTask = snapshot?.tasks.find(task => task.id === loginTaskId);
   const attachmentTask = snapshot?.tasks.find(task => task.action === 'boss-attachments');
   const report = attachmentTask?.result && 'scanned' in attachmentTask.result ? attachmentTask.result : undefined;
   const favoritesTask = snapshot?.tasks.find(task => task.action === 'boss-favorites');
@@ -147,6 +150,7 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
   const disabled = !!jobActive || submitting;
   const browserBusy = activeTasks.some(task => ['search', 'deliver', 'login', 'verify', 'boss-favorites', 'boss-apply', 'boss-attachments'].includes(task.action));
   const browserDisabled = browserBusy || submitting || !snapshot?.configured;
+  const bundled = snapshot?.recruitment_service === 'bundled';
   const jobPlatform: Platform = job?.platform && job.platform !== 'manual' ? job.platform : 'boss';
   const shixiseng = /^https:\/\/(?:www\.)?shixiseng\.com\/intern\/inn_[\w-]+\/?(?:[?#]|$)/i.test(job?.url || '');
   const canDeliver = !shixiseng && !!job?.url && job.platform !== 'manual';
@@ -195,7 +199,13 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.isComposing || dialogOpen || document.querySelector('dialog[open], .resume-editor.expanded')) return;
+      if (event.isComposing || document.querySelector('dialog[open], .resume-editor.expanded')) return;
+      // A login check temporarily disables its button, moving keyboard focus to the document.
+      if (modal && event.key === 'Escape' && !(modal === 'keyword-review' && submitting)) {
+        setModal(null);
+        return;
+      }
+      if (dialogOpen) return;
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         findJob();
@@ -204,7 +214,7 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
     };
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
-  }, [dialogOpen, showRail, drawerOpen, overlayRail]);
+  }, [dialogOpen, modal, submitting, showRail, drawerOpen, overlayRail]);
 
   useEffect(() => {
     inspectorArea.current?.scrollTo(0, 0);
@@ -241,8 +251,18 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
     if (!activeTask(bossApplyTask)) setBossApplyTaskId('');
   }, [bossApplyTask?.current_job_id, bossApplyTask?.status]);
   useEffect(() => {
+    if (!loginTask || activeTask(loginTask)) return;
+    setLoginTaskId('');
+    const target = loginTask.platform || 'boss';
+    if (loginTask.error) {
+      const message = loginTask.error;
+      setConnection(current => ({ ...current, [target]: { loggedIn: false, canSubmit: false, message } }));
+      setError(message);
+    } else void checkConnection(target);
+  }, [loginTask?.id, loginTask?.status]);
+  useEffect(() => {
     if (modal === 'search' || modal === 'settings') void checkConnection(platform);
-    if (modal === 'favorites' || modal === 'attachments') void checkConnection('boss');
+    if (modal === 'favorites' || modal === 'attachments' || (modal === 'batch' && bundled)) void checkConnection('boss');
   }, [modal, platform]);
   useEffect(() => { setEditorReady(false); setEditorUnsaved(false); }, [pack?.id]);
   useEffect(() => {
@@ -290,10 +310,10 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
         setSubmitting(true);
       }
       const payload = action === 'prepare' || action === 'search' ? { ...(body as Record<string, unknown>), include_website_projects: includeWebsiteProjects, include_english_resume: includeEnglishResume, include_self_description: includeSelfDescription } : body;
-      await api(`/delivery/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const task = await api<Task>(`/delivery/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       if (action === 'prepare') setVersionId('');
       await refresh();
-      if (action.startsWith('login')) await checkConnection(modal === 'favorites' || modal === 'attachments' ? 'boss' : platform);
+      if (action.startsWith('login')) setLoginTaskId(task.id);
       else if (action !== 'imports/boss-favorites' && !action.startsWith('attachments')) setModal(null);
       return true;
     } catch (reason) { setError((reason as Error).message); return false; }
@@ -314,7 +334,7 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
     if (!snapshot?.configured) {
       setConnection(current => ({ ...current, [target]: {
         loggedIn: false, canSubmit: false,
-        message: t('未配置招聘服务。可以先手动添加 JD，生成并下载简历。', 'No recruiting service. Add a job manually to create your résumé.'),
+        message: t('当前为手动模式。用 start-integrated.ps1 启动工作台即可使用内置招聘服务。', 'Manual mode. Launch start-integrated.ps1 for the built-in recruiting service.'),
       } }));
       return;
     }
@@ -323,7 +343,11 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
       const result = await api<{ logged_in: boolean; initialized: boolean; can_submit?: boolean }>(`/delivery/connection?platform=${target}`);
       setConnection(current => ({ ...current, [target]: { loggedIn: result.logged_in, canSubmit: target === 'boss' || result.can_submit === true,
         message: result.logged_in ? '账号已登录' : result.initialized ? '请在浏览器中完成登录' : '请打开登录浏览器' } }));
-    } catch (reason) { setError((reason as Error).message); }
+    } catch (reason) {
+      const message = (reason as Error).message;
+      setConnection(current => ({ ...current, [target]: { loggedIn: false, canSubmit: false, message } }));
+      setError(message);
+    }
     finally { setSubmitting(false); }
   }
 
@@ -588,7 +612,7 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
       <footer className="sidebar-footer">
         <button onClick={() => { setError(null); setModal('settings'); }} title={t('招聘平台', 'Job platforms')}>
           <BriefcaseBusiness size={17}/><span>{t('招聘平台', 'Job platforms')}</span>
-          <small className={snapshot?.configured ? 'configured' : ''}>{snapshot?.configured ? t('已配置', 'Configured') : t('未配置', 'Local only')}</small>
+          <small className={snapshot?.configured ? 'configured' : ''}>{bundled ? t('内置服务', 'Built-in') : snapshot?.configured ? t('已配置', 'Configured') : t('手动模式', 'Manual')}</small>
         </button>
         <div><span><CheckCheck size={16} />{t(`已投递 ${sentCount} 个岗位`, `${sentCount} submitted`)}</span>
           <button className="icon-button" title={t('设置', 'Settings')} aria-label={t('设置', 'Settings')} onClick={() => void openSettings()}><Settings size={18} /></button>
@@ -779,6 +803,7 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
               {pack?.status === 'ready' && canDeliver && !hasReceipt && !job.manual_sent_at && <>
                 <p>{!snapshot?.configured ? t('尚未连接招聘服务。你可以下载简历、复制打招呼语，前往招聘平台手动投递。', 'No recruiting service connected. Download your résumé and copy the message to apply manually.') :
                   pack.resume_dirty || editorUnsaved ? t('请先确认修改并重新导出简历。', 'Review your changes and export the résumé first.') :
+                  bundled && jobPlatform !== 'boss' ? t('该平台可搜索岗位，请下载简历后前往平台申请。', 'Search only. Download your résumé to apply on the platform.') :
                   jobConnection?.message || t('投递前请先检查平台登录状态。', 'Check your platform login before submitting.')}</p>
                 <div className="submission-actions">
                   <button className="workspace-secondary" disabled={disabled || browserDisabled} onClick={() => void checkConnection(jobPlatform)}>{t('检查登录状态', 'Check login')}</button>
@@ -809,7 +834,7 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
         {latestTask?.error && <div className="workspace-alert" role="alert">{latestTask.error}</div>}
       </section>}
     </main>
-    {modal && <div className="workspace-modal-backdrop" onClick={event => { if (event.target === event.currentTarget && !(modal === 'keyword-review' && submitting)) setModal(null); }} onKeyDown={event => { if (event.key === 'Escape' && !(modal === 'keyword-review' && submitting)) setModal(null); }}><section className={`workspace-modal ${modal === 'jd' || modal === 'keyword-review' ? 'jd-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title"><header><h2 id="workspace-dialog-title">{modal === 'batch' ? 'BOSS 批量投递' : modal === 'attachments' ? t('BOSS 附件简历', 'BOSS attachments') : modal === 'favorites' ? t('导入 BOSS 收藏', 'Import BOSS favorites') : modal === 'search' ? '寻找新的岗位' : modal === 'settings' ? '平台与设置' : modal === 'revision' ? '修改定制材料' : modal === 'regenerate' ? '重新生成简历' : modal === 'keyword-review' ? t('导出前的关键词参考', 'Keyword reference before export') : '完整岗位说明'}</h2><button autoFocus aria-label="关闭窗口" disabled={modal === 'keyword-review' && submitting} onClick={() => setModal(null)}><X size={20} /></button></header>
+    {modal && <div className="workspace-modal-backdrop" onClick={event => { if (event.target === event.currentTarget && !(modal === 'keyword-review' && submitting)) setModal(null); }}><section className={`workspace-modal ${modal === 'jd' || modal === 'keyword-review' ? 'jd-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title"><header><h2 id="workspace-dialog-title">{modal === 'batch' ? 'BOSS 批量投递' : modal === 'attachments' ? t('BOSS 附件简历', 'BOSS attachments') : modal === 'favorites' ? t('导入 BOSS 收藏', 'Import BOSS favorites') : modal === 'search' ? '寻找新的岗位' : modal === 'settings' ? '平台与设置' : modal === 'revision' ? '修改定制材料' : modal === 'regenerate' ? '重新生成简历' : modal === 'keyword-review' ? t('导出前的关键词参考', 'Keyword reference before export') : '完整岗位说明'}</h2><button autoFocus aria-label="关闭窗口" disabled={modal === 'keyword-review' && submitting} onClick={() => setModal(null)}><X size={20} /></button></header>
       {modal === 'keyword-review' && job && pack && <ResumeScore key={pack.id} packageId={pack.id} revision={pack.editor_revision || 0} unsaved={editorUnsaved}
         description={job.description} onKeyword={word => resumeEditor.current?.highlight(word)}
         editable={pack.status === 'ready' && editorReady && !disabled} savedReviews={pack.keyword_reviews}
@@ -818,6 +843,13 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
         exporting={submitting} onConfirmExport={() => void exportMaterials(true)} />}
       {modal === 'batch' && <div className="attachment-review batch-review">
         <p className="batch-explanation">优先发送 PDF，附件不可用或已满时改发 PNG。确认简历发出后，再发对应的招呼语。上传的 PDF 会保留在 BOSS 附件栏。</p>
+        {bundled && !connection.boss?.loggedIn && <>
+          <p role="status">投递前，请先在独立浏览器中登录 BOSS 直聘，确认平台自动招呼设置，再检查登录状态。</p>
+          <div className="settings-buttons">
+            <button className="workspace-secondary" disabled={browserDisabled} onClick={() => void submit('login?platform=boss')}>打开登录浏览器</button>
+            <button className="workspace-secondary" disabled={browserDisabled} onClick={() => void checkConnection('boss')}>检查登录状态</button>
+          </div>
+        </>}
         {lastBatch && <details><summary>上批已投递 {lastBatch.items.filter(row => row.status === 'sent').length}，未完成 {lastBatch.items.filter(row => row.status !== 'sent').length}，未执行 {lastBatch.remaining}</summary>
           {lastBatch.items.map(row => {
             const p = packages.find(x => x.id === row.id);
@@ -846,13 +878,13 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
         {error && <p role="alert">{error}</p>}
         <footer className="batch-footer">
           <span>{snapshot?.configured ? '确认后将逐一联系招聘者。' : '尚未连接招聘服务，当前只可预览。'}</span>
-          <button className="workspace-primary" disabled={!snapshot?.configured || submitting || browserBusy || !batchReady}
+          <button className="workspace-primary" disabled={!snapshot?.configured || submitting || browserBusy || !batchReady || (bundled && !connection.boss?.loggedIn)}
             onClick={() => void submit('boss-batch', {package_ids: batchIds, boss_batch: batch})}>确认并投递 {batchIds.length} 个岗位</button>
         </footer>
       </div>}
       {modal === 'attachments' && <div className="attachment-review">
         <p>检查近期聊天中的附件请求，按公司和岗位匹配最新版已确认简历。聊天已发送、匹配不唯一或回执待核实的会跳过。</p>
-        <p>附件满 3 份时，只轮换工作台已核验并留有本地副本的文件。</p>
+        <p>{bundled ? '内置服务不会删除或替换已有附件。附件栏满时，请先自行整理。' : '附件满 3 份时，只轮换工作台已核验并留有本地副本的文件。'}</p>
         <p role="status">{connection.boss?.message || '正在检查 BOSS 登录状态…'}</p>
         <div className="settings-buttons">
           <button className="workspace-secondary" disabled={browserDisabled} onClick={() => void submit('login?platform=boss')}>打开登录浏览器</button>
@@ -876,17 +908,37 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
         {!!favoritesResult?.failures.length && <ul>{favoritesResult.failures.map((item, index) => <li key={index}>{t(`第 ${item.page} 页`, `Page ${item.page}`)} · {item.message}</li>)}</ul>}
         <button className="workspace-primary" disabled={browserDisabled || !Number.isSafeInteger(favoritePages) || favoritePages < 1} type="submit">{t('开始导入', 'Import jobs')}</button>
       </form>}
-      {modal === 'search' && <form onSubmit={event => { event.preventDefault(); void submit('search', { platform, keywords: keywords.split(/[,，]/).map(value => value.trim()).filter(Boolean), limit, prepare, include_website_projects: includeWebsiteProjects }); }}>
+      {modal === 'search' && <form onSubmit={event => { event.preventDefault(); void submit('search', { platform, keywords: keywords.split(/[,，]/).map(value => value.trim()).filter(Boolean), limit, prepare, import_only: bundled && !analyzeSearch && !prepare, include_website_projects: includeWebsiteProjects }); }}>
         <label>招聘平台<select value={platform} onChange={event => setPlatform(event.target.value as Platform)}>{Object.entries(platformNames).map(([value, name]) => <option value={value} key={value}>{name}</option>)}</select></label>
         <div className="settings-account"><BriefcaseBusiness size={22} /><div><strong>{platformNames[platform]}</strong><p role="status">{connection[platform]?.message || '正在检查登录状态…'}</p></div></div>
         <div className="settings-buttons"><button type="button" className="workspace-secondary" disabled={browserDisabled} onClick={() => void submit(`login?platform=${platform}`)}>打开登录浏览器</button><button type="button" className="workspace-secondary" disabled={browserDisabled} onClick={() => void checkConnection(platform)}>检查登录状态</button></div>
         <label>岗位关键词<input value={keywords} onChange={event => setKeywords(event.target.value)} placeholder="使用逗号分隔多个关键词" /></label>
         <div className="search-options"><label>读取岗位数量<input type="number" min={1} max={100} value={limit} onChange={event => setLimit(Number(event.target.value))} /></label><span><MapPin size={15} />北京 · 实习</span></div>
-        <label className="checkbox-label"><input type="checkbox" checked={prepare} onChange={event => setPrepare(event.target.checked)} />搜索后自动准备已导入岗位的材料</label><p>搜索导入的岗位会保存到左侧列表，分析意见供你决定是否申请。</p>
+        {bundled && <label className="checkbox-label"><input type="checkbox" checked={analyzeSearch || prepare} disabled={prepare} onChange={event => setAnalyzeSearch(event.target.checked)} />用 AI 分析 JD</label>}
+        <label className="checkbox-label"><input type="checkbox" checked={prepare} onChange={event => setPrepare(event.target.checked)} />搜索后自动准备已导入岗位的材料</label>
+        <p>{bundled && !analyzeSearch && !prepare ? '当前只导入岗位，不调用模型。稍后可在岗位列表中选择需要分析的 JD。' : '将使用已配置的模型和个人资料逐岗分析，不会自动发送。'}</p>
         {prepare && websiteProjectsOption}
         <button className="workspace-primary" disabled={browserDisabled || !keywords.trim() || !connection[platform]?.loggedIn} type="submit"><Search size={16} />搜索岗位</button>
       </form>}
-      {modal === 'settings' && <div className="workspace-settings"><label>招聘平台<select value={platform} onChange={event => setPlatform(event.target.value as Platform)}>{Object.entries(platformNames).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label><div className="settings-account"><BriefcaseBusiness size={22} /><div><strong>{platformNames[platform]}</strong><p>{connection[platform]?.message || '尚未检查登录状态'}</p></div></div><div className="settings-buttons"><button className="workspace-secondary" disabled={browserDisabled} onClick={() => void submit(`login?platform=${platform}`)}>打开登录浏览器</button><button className="workspace-primary" disabled={browserDisabled} onClick={() => void checkConnection(platform)}>检查登录状态</button></div><p>在浏览器中完成平台登录，再返回这里检查登录状态。</p></div>}
+      {modal === 'settings' && <div className="workspace-settings">
+        <label>招聘平台<select value={platform} onChange={event => setPlatform(event.target.value as Platform)}>
+          {Object.entries(platformNames).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+        </select></label>
+        <div className="settings-account">
+          <BriefcaseBusiness size={22} />
+          <div><strong>{platformNames[platform]}</strong><p>{connection[platform]?.message || '尚未检查登录状态'}</p></div>
+        </div>
+        <div className="settings-buttons">
+          <button className="workspace-secondary" disabled={browserDisabled} onClick={() => void submit(`login?platform=${platform}`)}>打开登录浏览器</button>
+          <button className="workspace-primary" disabled={browserDisabled} onClick={() => void checkConnection(platform)}>检查登录状态</button>
+        </div>
+        {bundled ? <>
+          <p>在独立浏览器里登录自己的账号，再回来检查登录状态。登录资料只保存在本机。关闭工作台后，下次需重新打开登录浏览器。</p>
+          <p>{platform === 'boss' ? '批量投递前，请检查平台自动打招呼设置，避免先发出默认消息。' :
+            platform === 'shixiseng' ? '实习僧搜索和附件投递使用独立窗口。投递前请在岗位页登录并核对简历。' :
+            '内置服务支持搜索该平台的岗位。请下载材料后前往平台申请。'}</p>
+        </> : snapshot?.configured && <p>在浏览器中完成平台登录，再返回这里检查登录状态。</p>}
+      </div>}
       {modal === 'jd' && job && <div className="full-jd"><h3>{job.company} · {job.title}</h3><p>{job.description}</p>{job.url && <a className="workspace-secondary" href={job.url} target="_blank" rel="noreferrer">查看招聘平台原文<ExternalLink size={14} /></a>}</div>}
       {modal === 'revision' && job && <form onSubmit={event => { event.preventDefault(); void submit('prepare', { job_ids: [job.id], revision, base_package_id: pack?.id }); }}><label>希望怎样修改<textarea value={revision} onChange={event => setRevision(event.target.value)} placeholder="例如：增加科研工具项目的篇幅，突出检索和引用核验。" maxLength={4000} rows={6} /></label>{websiteProjectsOption}<p>根据修改要求重新生成并检查材料，完成后显示新的简历。</p><button className="workspace-primary" disabled={disabled || !revision.trim()} type="submit">重新生成材料<ArrowRight size={16} /></button></form>}
       {modal === 'regenerate' && job && <form onSubmit={event => { event.preventDefault(); void submit('prepare', { job_ids: [job.id], revision, fresh: true }); }}><label>生成要求（选填）<textarea aria-label="生成要求（选填）" value={revision} onChange={event => setRevision(event.target.value)} placeholder="可以留空，也可以指定项目、重点或表达方式。" maxLength={4000} rows={5} /></label>{websiteProjectsOption}<p>根据完整 JD 和最新个人资料重新选择项目并编写简历，原有版本和手动修改会保留。</p><button className="workspace-primary" disabled={disabled} type="submit">开始重新生成<ArrowRight size={16} /></button></form>}

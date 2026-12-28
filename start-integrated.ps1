@@ -1,10 +1,28 @@
-﻿param([switch]$Build, [switch]$BridgeOnly, [switch]$SkipWebBuild)
+﻿param(
+    [switch]$InstallDependencies,
+    [ValidateSet('msedge', 'chrome', 'chromium')][string]$BrowserChannel = 'msedge',
+    [ValidateRange(1, 65535)][int]$Port = 8765,
+    [switch]$Check,
+    [switch]$SkipWebBuild,
+    [switch]$UseExternal,
+    [string]$ExternalRoot,
+    [switch]$Build,
+    [switch]$BridgeOnly
+)
 
 $ErrorActionPreference = 'Stop'
+if (-not ($UseExternal -or $ExternalRoot -or $Build -or $BridgeOnly)) {
+    & (Join-Path $PSScriptRoot 'start-web.ps1') -RecruitmentBrowser $BrowserChannel -Port $Port `
+        -InstallDependencies:$InstallDependencies -SkipBuild:$SkipWebBuild -Check:$Check
+    return
+}
+if ($Check) { throw '-Check 只检查内置招聘服务，请去掉外部服务参数。' }
+# 兼容已配置独立 Java 服务的工作台。内置模式不会读取外部服务的任何文件。
 $settingsPath = Join-Path $PSScriptRoot 'runs\delivery\settings.json'
 if (-not (Test-Path -LiteralPath $settingsPath)) { throw '请先运行 tools/setup_delivery.py 配置运行依赖。' }
 $settings = Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-$bridgeRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\get_jobs'))
+if (-not $ExternalRoot) { $ExternalRoot = Join-Path $PSScriptRoot '..\..\get_jobs' }
+$bridgeRoot = (Resolve-Path -LiteralPath $ExternalRoot).Path
 $env:JAVA_HOME = $settings.java_home
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $env:JOBSEARCH_BRIDGE_TOKEN = $settings.bridge_token
@@ -34,4 +52,4 @@ try {
 }
 finally { Pop-Location }
 if ($BridgeOnly) { return }
-& (Join-Path $PSScriptRoot 'start-web.ps1') -SkipBuild:$SkipWebBuild
+& (Join-Path $PSScriptRoot 'start-web.ps1') -SkipBuild:$SkipWebBuild -Port $Port -InstallDependencies:$InstallDependencies

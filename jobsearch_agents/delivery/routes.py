@@ -29,6 +29,7 @@ class SearchRequest(BaseModel):
     keywords: list[str] = Field(min_length=1, max_length=10)
     limit: int = Field(default=10, ge=1, le=100)
     prepare: bool = True
+    import_only: bool = False
     include_website_projects: bool = False
     include_english_resume: bool = False
     include_self_description: bool = False
@@ -136,7 +137,7 @@ def router(service: DeliveryService):
             raise HTTPException(404, str(error)) from error
 
     def submit(action: str, data: dict):
-        if action in BROWSER_ACTIONS and not (service.root / "settings.json").is_file():
+        if action in BROWSER_ACTIONS and not service.recruitment_configured:
             raise HTTPException(503, "本地投递服务尚未配置，请运行 start-integrated.ps1")
         try:
             return service.submit(action, data)
@@ -153,11 +154,13 @@ def router(service: DeliveryService):
 
     @routes.get("/connection")
     def connection(platform: Platform = "boss"):
-        if not (service.root / "settings.json").is_file():
+        if not service.recruitment_configured:
             raise HTTPException(503, "本地投递服务尚未配置")
         try:
             endpoint = "status" if platform == "boss" else f"platforms/{platform}/status"
             return service.bridge().call("GET", endpoint)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
         except httpx.HTTPError as error:
             raise HTTPException(502, f"本地投递服务连接失败：{error}") from error
 
@@ -167,7 +170,7 @@ def router(service: DeliveryService):
 
     @routes.post("/attachments/monitor")
     def attachment_monitor(enabled: bool):
-        flag = service.root / "attachments.enabled"
+        flag = service.attachment_monitor_flag
         if enabled:
             flag.touch()
         else:
@@ -280,6 +283,8 @@ def router(service: DeliveryService):
 
     @routes.post("/send", status_code=202)
     def send(body: SendRequest):
+        if body.boss_batch is None and len(body.package_ids) > 1:
+            raise HTTPException(422, "批量投递请逐份确认 BOSS 岗位和材料")
         if len(set(body.package_ids)) != len(body.package_ids):
             raise HTTPException(422, "投递材料存在重复")
         for identifier in body.package_ids:

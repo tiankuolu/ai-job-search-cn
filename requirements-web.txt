@@ -14,3 +14,4 @@ bleach[css]>=6.2,<7
 jsonpatch>=1.33,<2
 jsonpointer>=3,<4
 pathvalidate>=3.3,<4
+tzdata>=2024.1; sys_platform == "win32"

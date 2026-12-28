@@ -140,6 +140,25 @@ def fit_resume_layout(plan: ResumePlan, root: Path, browser_channel: str,
     return min(valid or layouts, key=lambda item: abs(item["fill_percent"] - 98))
 
 
+def render_preview(pdf: Path, tools: dict) -> Path:
+    """生成首张预览图。保留已配置的 Poppler，新安装也能直接导出。"""
+    preview = pdf.with_suffix(".png")
+    pdftoppm = tools.get("pdftoppm") or shutil.which("pdftoppm")
+    if pdftoppm:
+        subprocess.run([pdftoppm, "-png", "-scale-to", "2200", "-singlefile",
+                        str(pdf), str(pdf.with_suffix(""))], check=True, capture_output=True)
+    else:
+        import pymupdf
+        with pymupdf.open(pdf) as document:
+            page = document[0]
+            scale = 2200 / max(page.rect.width, page.rect.height)
+            pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+            preview.write_bytes(pixmap.tobytes("png"))
+    with Image.open(preview) as image:
+        image.verify()
+    return preview
+
+
 def render_resume(plan: ResumePlan, output: Path, tools: dict,
                   progress: Callable[[str], None] | None = None, body_font_pt: float | None = None,
                   render_source: tuple[str, dict] | None = None) -> dict:
@@ -156,13 +175,7 @@ def render_resume(plan: ResumePlan, output: Path, tools: dict,
     if progress:
         progress("正在检查导出文件与生成预览…")
     checks = verify_resume_pdf(plan, pdf)
-    pdftoppm = tools.get("pdftoppm") or shutil.which("pdftoppm")
-    if pdftoppm is None:
-        raise FileNotFoundError("简历预览需要 Poppler pdftoppm")
-    subprocess.run([pdftoppm, "-png", "-scale-to", "2200", "-singlefile",
-                    str(pdf), str(output / "简历")], check=True, capture_output=True)
-    with Image.open(output / "简历.png") as image:
-        image.verify()
+    render_preview(pdf, tools)
     checks.update(layout=layout, template="ASu", editable_html=True)
     (output / "checks.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"pdf": str(pdf), "image": str(output / "简历.png"), "html": str(html),
