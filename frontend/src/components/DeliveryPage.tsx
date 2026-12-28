@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, Check, CheckCheck, ChevronRight, CircleAlert, ExternalLink, FileText, LoaderCircle, MapPin, Search, Settings2, Sparkles, X } from 'lucide-react';
+import {
+  ArrowDownToLine, ArrowRight, BadgeCheck, Bookmark, BriefcaseBusiness, ChartNoAxesColumn,
+  Check, CheckCheck, ChevronDown, CircleAlert, CircleCheck, Clock3, Copy, ExternalLink, FileCheck2,
+  FileText, Globe, History, ImageDown, ListFilter, LoaderCircle, MapPin, Maximize2, MessageCircle,
+  PanelLeft, PanelRight, Paperclip, Plus, RefreshCw, Search, Send, Settings, Sparkles, Trash2, X,
+} from 'lucide-react';
 import { api, dateTime } from '../types';
-import '../styles/delivery.css';
 import AddJobDialog from './AddJobDialog';
 import ResumeEditor, { type ResumeEditorHandle } from './ResumeEditor';
 import WebsiteProjectsCard, { type WebsiteProjectText } from './WebsiteProjectsCard';
 import SupplementCards from './SupplementCards';
 import ResumeScore, { VersionChanges, PdfCheck, type KeywordReview } from './ResumeScore';
 import { useLanguage } from '../language';
+import { CompanyMark, DocumentArtwork, MoreActions, useMediaQuery } from './WorkbenchControls';
 
 type Platform = 'boss' | 'liepin' | 'nowcoder' | 'shixiseng';
 const platformNames: Record<Platform, string> = { boss: 'BOSS直聘', liepin: '猎聘', nowcoder: '牛客', shixiseng: '实习僧' };
@@ -25,6 +30,14 @@ type Task = { id: string; action: string; status: string; progress: string; erro
 type AttachmentReport = { scanned: number; items: { contact: string; title: string; filename?: string; message: string }[] };
 type Snapshot = { attachment_monitor?: boolean; configured: boolean; jobs: Job[]; packages: Package[]; tasks: Task[] };
 type Panel = 'jd' | 'ats' | 'pdf' | 'materials' | 'versions' | 'application';
+const inspectorTabs = [
+  ['jd', '岗位 JD', 'Job description', '岗位', 'Job', BriefcaseBusiness],
+  ['ats', 'ATS 匹配', 'ATS match', '匹配', 'ATS', ChartNoAxesColumn],
+  ['pdf', 'PDF 检查', 'PDF check', '检查', 'PDF', FileCheck2],
+  ['materials', '申请材料', 'Materials', '材料', 'Notes', MessageCircle],
+  ['versions', '版本', 'Versions', '版本', 'History', History],
+  ['application', '投递', 'Application', '投递', 'Apply', Send],
+] as const;
 const activeTask = (task: Task) => ['running', 'queued'].includes(task.status);
 const packageUrl = (pack: Package, kind: string) => `/api/delivery/packages/${pack.id}/${kind}`;
 const sourceName = (job: Job) => job.platform === 'manual' ? '手动导入' : platformNames[job.platform || 'boss'];
@@ -48,6 +61,18 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
   const [modal, setModal] = useState<'batch' | 'search' | 'attachments' | 'favorites' | 'settings' | 'jd' | 'revision' | 'regenerate' | 'keyword-review' | null>(null);
   const [versionId, setVersionId] = useState('');
   const [addingJob, setAddingJob] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [railHidden, setRailHidden] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [inspectorHidden, setInspectorHidden] = useState(false);
+  const [mobilePane, setMobilePane] = useState<'resume' | 'details' | null>(null);
+  const overlayRail = useMediaQuery('(max-width: 1140px)');
+  const singlePane = useMediaQuery('(max-width: 840px)');
+  const showRail = overlayRail ? drawerOpen : !railHidden;
+  const railToggle = useRef<HTMLButtonElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
+  const inspectorArea = useRef<HTMLDivElement>(null);
+  const documentArea = useRef<HTMLElement>(null);
   const [bossApplyTaskId, setBossApplyTaskId] = useState('');
   const [deletingJob, setDeletingJob] = useState(false);
   const [platform, setPlatform] = useState<Platform>('boss');
@@ -132,6 +157,62 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
   const companies = [...new Set(jobs.map(item => item.company.trim()))].sort((left, right) => left.localeCompare(right, 'zh-CN'));
   const filtered = jobs.filter(item => (companyFilter === 'all' || `company:${item.company.trim()}` === companyFilter) && `${item.title} ${item.company}`.toLowerCase().includes(query.toLowerCase()) && (filter === '全部岗位' || (filter === '正在处理' ? isJobWorking(item.id) : jobState(item, packageFor(item.id), sentJobIds.has(item.id)) === filter)));
   const sentCount = jobs.filter(item => item.manual_sent_at || sentJobIds.has(item.id)).length;
+  const showDetails = singlePane ? (mobilePane === 'details' || (!mobilePane && !pack)) : !inspectorHidden;
+  const needsFocus = useRef(false);
+  const dialogOpen = !!modal || addingJob || deletingJob;
+
+  useEffect(() => {
+    if (!overlayRail) setDrawerOpen(false);
+    if (dialogOpen) setDrawerOpen(false);
+  }, [overlayRail, dialogOpen]);
+
+  useEffect(() => {
+    if (needsFocus.current && showRail) {
+      searchField.current?.focus();
+      searchField.current?.select();
+      needsFocus.current = false;
+    } else if (overlayRail && drawerOpen) {
+      (selectedButton.current ?? searchField.current)?.focus();
+    }
+  }, [showRail, drawerOpen, overlayRail]);
+
+  function closeDrawer() {
+    setDrawerOpen(false);
+    requestAnimationFrame(() => railToggle.current?.focus());
+  }
+
+  function findJob() {
+    if (dialogOpen) return;
+    if (showRail) {
+      searchField.current?.focus();
+      searchField.current?.select();
+    } else {
+      needsFocus.current = true;
+      if (overlayRail) setDrawerOpen(true);
+      else setRailHidden(false);
+    }
+  }
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.isComposing || dialogOpen || document.querySelector('dialog[open], .resume-editor.expanded')) return;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        findJob();
+      }
+      if (event.key === 'Escape' && drawerOpen) closeDrawer();
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [dialogOpen, showRail, drawerOpen, overlayRail]);
+
+  useEffect(() => {
+    inspectorArea.current?.scrollTo(0, 0);
+  }, [job?.id, panel]);
+  useEffect(() => {
+    documentArea.current?.scrollTo(0, 0);
+    setMobilePane(null);
+  }, [job?.id, pack?.id]);
 
   useEffect(() => {
     if (snapshot && companyFilter !== 'all' && !snapshot.jobs.some(item => `company:${item.company.trim()}` === companyFilter)) setCompanyFilter('all');
@@ -149,6 +230,11 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
   }, [job?.id]);
 
   useEffect(() => { setGreeting(pack?.greeting || ''); }, [pack?.id, pack?.greeting]);
+  useEffect(() => {
+    if (!notice) return;
+    const clear = window.setTimeout(() => setNotice(''), 4800);
+    return () => window.clearTimeout(clear);
+  }, [notice]);
   useEffect(() => {
     if (!bossApplyTask) return;
     if (bossApplyTask.current_job_id) setSelectedId(bossApplyTask.current_job_id);
@@ -225,6 +311,13 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
   }
 
   async function checkConnection(target: Platform) {
+    if (!snapshot?.configured) {
+      setConnection(current => ({ ...current, [target]: {
+        loggedIn: false, canSubmit: false,
+        message: t('未配置招聘服务。可以先手动添加 JD，生成并下载简历。', 'No recruiting service. Add a job manually to create your résumé.'),
+      } }));
+      return;
+    }
     setSubmitting(true); setError(null);
     try {
       const result = await api<{ logged_in: boolean; initialized: boolean; can_submit?: boolean }>(`/delivery/connection?platform=${target}`);
@@ -263,9 +356,18 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
     setSubmitting(true); setError(null);
     try {
       await api(`/delivery/packages/${pack.id}/greeting`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ greeting }) });
-      await refresh(); setNotice('打招呼语已保存'); return true;
+      await refresh(); return true;
     } catch (reason) { setError((reason as Error).message); return false; }
     finally { setSubmitting(false); }
+  }
+
+  async function copyGreeting() {
+    try {
+      await navigator.clipboard.writeText(greeting);
+      setNotice(t('打招呼语已复制', 'Message copied'));
+    } catch {
+      setError(t('无法访问剪贴板，请选中打招呼语手动复制。', 'Clipboard unavailable. Select the message to copy it manually.'));
+    }
   }
 
   async function openSxs() {
@@ -315,7 +417,9 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
   async function selectJob(id: string) {
     try {
       if (editorUnsaved && resumeEditor.current) await resumeEditor.current.flush();
+      if (pack?.status === 'ready' && greeting !== pack.greeting && greeting.trim() && !await saveGreeting()) return;
       setSelectedId(id);
+      if (drawerOpen) closeDrawer();
     } catch (reason) { setError((reason as Error).message); }
   }
 
@@ -409,109 +513,199 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
     <label className="website-projects-option"><input type="checkbox" checked={includeSelfDescription} disabled={disabled} onChange={event => setIncludeSelfDescription(event.target.checked)} />自我描述</label>
   </fieldset>;
 
-  return <div className="application-workspace">
-    <a className="workspace-skip" href="#application-main">跳到申请内容</a>
-    <aside className="job-sidebar" aria-label="岗位列表" inert={!!modal || addingJob || deletingJob}>
-      <div className="workspace-brand"><span className="brand-icon"><BriefcaseBusiness size={20} /></span><div><strong>求职工作台</strong><span>每个机会，认真准备</span></div></div>
-      <div className="sidebar-create-actions"><button className="workspace-primary search-jobs" onClick={() => setModal('search')}><Search size={16} />{t('搜索岗位', 'Find jobs')}</button><button className="workspace-secondary" onClick={() => setAddingJob(true)}>{t('添加 JD', 'Add job')}</button><button className="workspace-secondary import-favorites" onClick={() => { setError(null); setModal('favorites'); }}>{t('导入 BOSS 收藏', 'Import BOSS favorites')}</button>
-        <button className="workspace-secondary import-favorites" onClick={() => { setError(null); setModal('attachments'); }}>
-          {t('BOSS 附件简历', 'BOSS attachments')}{snapshot?.attachment_monitor && t(' · 自动检查中', ' · On')}
-        </button>
-        <button className="workspace-secondary import-favorites" onClick={() => { setBatch({}); setModal('batch'); }}>BOSS 批量投递</button>
+  return <div className="application-workspace" data-rail={showRail ? 'open' : 'closed'} data-inspector={showDetails ? 'open' : 'closed'}>
+    {!dialogOpen && !drawerOpen && <a className="workspace-skip" href="#application-main">{t('跳到申请内容', 'Skip to application')}</a>}
+    {overlayRail && drawerOpen && <button className="rail-curtain" tabIndex={-1} aria-label={t('收起岗位列表', 'Dismiss sidebar')} onClick={closeDrawer} />}
+    <aside id="job-list" className="job-sidebar" aria-label={t('岗位列表', 'Job list')} inert={dialogOpen || !showRail}>
+      <header className="workspace-brand">
+        <img className="brand-icon" src="/job-agent.svg" alt="" width="36" height="36"/>
+        <strong>{t('求职工作台', 'Job Search')}</strong>
+        <button className="icon-button add-job" title={t('添加 JD', 'Add job')} aria-label={t('添加 JD', 'Add job')} onClick={() => setAddingJob(true)}><Plus size={19}/></button>
+        {overlayRail && <button className="icon-button" aria-label={t('关闭侧栏', 'Close sidebar')} onClick={closeDrawer}><X size={18}/></button>}
+      </header>
+      <div className="rail-search">
+        <label className="job-search"><Search size={16} />
+          <input ref={searchField} type="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t('搜索公司或岗位', 'Search companies or jobs')}
+            placeholder={t('搜索公司或岗位', 'Search your jobs')} value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+        <button className="icon-button" aria-controls="job-filters" aria-label={t('筛选公司', 'Filter companies')}
+          title={companyFilter === 'all' ? t('筛选公司', 'Filter companies') : companyFilter.slice('company:'.length) || t('公司未填写', 'Unspecified')}
+          aria-expanded={filtersOpen}
+          data-active={companyFilter !== 'all'} onClick={() => setFiltersOpen(!filtersOpen)}><ListFilter size={17}/></button>
       </div>
-      {favoritesTask && <p className="sidebar-empty" role="status">{favoritesSummary || favoritesTask.error || favoritesTask.progress}</p>}
-      <label className="job-search"><Search size={15} /><input aria-label="搜索公司或岗位" placeholder={t('搜索公司或岗位', 'Search companies or jobs')} value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <label className="job-company-filter"><span>公司</span><select aria-label="筛选岗位公司" value={companyFilter} onChange={event => setCompanyFilter(event.target.value)}><option value="all">全部公司</option>{companies.map(company => <option key={company} value={`company:${company}`}>{company || '公司未填写'}</option>)}</select></label>
-      <div className="job-list-heading"><span>我的岗位 <b>{jobs.length}</b></span><select aria-label="筛选岗位状态" value={filter} onChange={event => setFilter(event.target.value)}>{['全部岗位', '正在处理', '待分析', '待准备材料', '待确认', '可投递', '已投递', '待核实'].map(value => <option key={value}>{value}</option>)}</select></div>
-      <nav className="job-list">
-        {!snapshot && <p className="sidebar-empty">正在读取岗位…</p>}
-        {snapshot && !filtered.length && <p className="sidebar-empty">{jobs.length ? '没有符合搜索条件的岗位' : '搜索岗位后，申请进度会保存在这里。'}</p>}
+      <div id="job-filters" hidden={!filtersOpen}>
+        <label className="job-company-filter"><span>{t('公司', 'Company')}</span>
+          <select aria-label={t('筛选岗位公司', 'Filter by company')} value={companyFilter} onChange={event => setCompanyFilter(event.target.value)}>
+            <option value="all">{t('全部公司', 'All companies')}</option>
+            {companies.map(company => <option key={company} value={`company:${company}`}>{company || t('公司未填写', 'Unspecified')}</option>)}
+          </select>
+        </label>
+      </div>
+      <nav className="rail-shortcuts" aria-label={t('岗位来源', 'Job sources')}>
+        <button onClick={() => setModal('search')}><Globe size={18} />{t('搜索岗位', 'Find jobs')}</button>
+        <button onClick={() => { setError(null); setModal('favorites'); }}><Bookmark size={18} />{t('导入 BOSS 收藏', 'Import BOSS favorites')}</button>
+        <button onClick={() => { setError(null); setModal('attachments'); }}><Paperclip size={18} />{t('BOSS 附件简历', 'BOSS attachments')}{snapshot?.attachment_monitor && <small>{t('检查中', 'On')}</small>}</button>
+        <button onClick={() => { setError(null); setBatch({}); setModal('batch'); }}><Send size={18}/>{t('BOSS 批量投递', 'BOSS batch delivery')}</button>
+      </nav>
+      {favoritesTask && <details className="sidebar-import"><summary>{t('最近一次收藏导入', 'Last import')}</summary>
+        <p role="status">{favoritesSummary || favoritesTask.error || favoritesTask.progress}</p>
+      </details>}
+      <div className="job-list-heading">
+        <h2>{t('我的岗位', 'My jobs')} <span>{filtered.length}</span></h2>
+        <label>{filter === '全部岗位' ? t('全部', 'All') : filter}<ChevronDown size={13}/>
+          <select aria-label={t('筛选岗位状态', 'Filter by status')} value={filter} onChange={event => setFilter(event.target.value)}>
+            {['全部岗位', '正在处理', '待分析', '待准备材料', '待确认', '可投递', '已投递', '待核实'].map(value => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+      </div>
+      <nav className="job-list" data-compact={jobs.length > 5} aria-label={t('已保存岗位', 'Saved jobs')}>
+        {!snapshot && <p className="sidebar-empty">{t('正在读取岗位…', 'Loading jobs…')}</p>}
+        {snapshot && !filtered.length && <section className="sidebar-empty">
+          <p>{jobs.length ? t('未找到符合条件的岗位', 'No matching jobs') : t('添加的岗位会显示在这里', 'Your saved jobs will appear here')}</p>
+          {jobs.length > 0 && <button className="text-button" onClick={() => { setFilter('全部岗位'); setCompanyFilter('all'); setQuery(''); }}>{t('清除筛选', 'Clear filters')}</button>}
+        </section>}
         {filtered.map(item => {
           const value = packageFor(item.id);
           const working = isJobWorking(item.id);
           const status = jobState(item, value, sentJobIds.has(item.id));
-          return <button key={item.id} ref={job?.id === item.id ? selectedButton : undefined} className={`job-list-item ${job?.id === item.id ? 'selected' : ''}`} aria-current={job?.id === item.id ? 'page' : undefined} onClick={() => void selectJob(item.id)}>
-            <span className="job-title"><strong>{item.title}</strong>{working && <LoaderCircle className="spin job-spinner" size={15} aria-label="正在处理该岗位" />}</span><span className="job-company">{item.company}</span>
-            <span className="job-item-bottom"><span className={`job-status ${status === '已投递' ? 'sent' : value?.status || ''}`}><i />{working && status !== '已投递' ? '正在处理' : status}</span><span>{sourceName(item)}</span></span>
+          return <button key={item.id} ref={job?.id === item.id ? selectedButton : undefined}
+            className={`job-list-item ${job?.id === item.id ? 'selected' : ''}`}
+            aria-current={job?.id === item.id ? 'page' : undefined} onClick={() => void selectJob(item.id)}
+            title={[item.title, item.company, item.city, sourceName(item)].filter(Boolean).join(' · ')}>
+            <CompanyMark company={item.company}/>
+            <span className="job-summary">
+              <strong className="job-title">{item.title}</strong>
+              <span className="job-company">{[item.company || sourceName(item), item.city].filter(Boolean).join(' · ')}</span>
+              <span className={`job-status ${status === '已投递' ? 'sent' : value?.status || ''}`}>
+                {working ? <LoaderCircle className="spin" size={13}/> : status === '已投递' ? <CheckCheck size={14}/> :
+                  status === '待核实' ? <CircleAlert size={13}/> : status === '可投递' ? <CircleCheck size={13}/> : <Clock3 size={13}/>}
+                {working && status !== '已投递' ? '正在处理' : status}
+              </span>
+            </span>
           </button>;
         })}
       </nav>
-      {job && <button className="workspace-secondary" disabled={!!jobActive || submitting} onClick={() => { setError(null); setDeletingJob(true); }}>{t('删除当前岗位', 'Delete selected job')}</button>}
-      <div className="sidebar-footer"><span><CheckCheck size={15} />已投递 {sentCount} 个岗位</span><button onClick={() => void openSettings()}><Settings2 size={17} />{t('设置', 'Settings')}</button></div>
-    </aside>
-    <main className="application-main" id="application-main" inert={!!modal || addingJob}>
-      <header className="workspace-topbar">
-        <span>{t('工作台', 'Workbench')} <ChevronRight size={14} /><span>{job?.company || t('岗位', 'Jobs')}</span></span>
-        <div className="workspace-topbar-actions">
-          {snapshot && !snapshot.configured && <span className="local-workspace" title="搜索和 BOSS 投递需另行配置招聘服务，手动添加 JD 和制作简历可独立使用。">
-            {t('本地工作台 · 未连接招聘服务', 'Local workspace · No recruiting service')}
-          </span>}
-          <button onClick={() => setModal('settings')}><BriefcaseBusiness size={15} />{t('招聘平台', 'Job platforms')}</button>
-          <button onClick={() => void openSettings()}><Settings2 size={15} />{t('设置', 'Settings')}</button>
+      <footer className="sidebar-footer">
+        <button onClick={() => { setError(null); setModal('settings'); }} title={t('招聘平台', 'Job platforms')}>
+          <BriefcaseBusiness size={17}/><span>{t('招聘平台', 'Job platforms')}</span>
+          <small className={snapshot?.configured ? 'configured' : ''}>{snapshot?.configured ? t('已配置', 'Configured') : t('未配置', 'Local only')}</small>
+        </button>
+        <div><span><CheckCheck size={16} />{t(`已投递 ${sentCount} 个岗位`, `${sentCount} submitted`)}</span>
+          <button className="icon-button" title={t('设置', 'Settings')} aria-label={t('设置', 'Settings')} onClick={() => void openSettings()}><Settings size={18} /></button>
         </div>
-      </header>
-      {error && <div className="workspace-alert" role="alert"><CircleAlert size={17} /><span>{error}</span><button aria-label="关闭错误提示" onClick={() => setError(null)}><X size={16} /></button></div>}
-      {bossApplyTask && activeTask(bossApplyTask) && !bossApplyTask.current_job_id &&
-        <div className="workspace-progress working" role="status"><LoaderCircle className="spin" size={16} />{bossApplyTask.progress}</div>}
-      {job ? <>
-        <section className="application-heading workbench-job-heading">
-          <div>
-            <h1>{job.title}</h1>
-            <div className="job-meta"><strong>{job.company}</strong><span><MapPin size={14} />{job.city || t('地点未填写', 'Location unavailable')}</span><span className="platform-badge">{sourceName(job)}</span></div>
+      </footer>
+    </aside>
+    <main className="application-main" id="application-main" tabIndex={-1} inert={dialogOpen || (overlayRail && drawerOpen)}>
+      <header className="workspace-topbar">
+        <button className="icon-button rail-toggle" ref={railToggle} aria-expanded={showRail} aria-controls="job-list"
+          aria-label={t('切换岗位列表', 'Toggle job list')} title={t('切换岗位列表', 'Toggle job list')}
+          onClick={() => overlayRail ? setDrawerOpen(!drawerOpen) : setRailHidden(!railHidden)}><PanelLeft size={20}/></button>
+        {!job && <strong>{t('工作台', 'Workbench')}</strong>}
+        {job && <>
+          <div className="workbench-job-heading">
+            <h1 title={job.title}>{job.title}</h1>
+            <div className="job-meta">
+              {job.company && <span title={job.company}>{job.company}</span>}
+              {job.city && <span>{job.city}</span>}
+              <span>{sourceName(job)}</span>
+            </div>
           </div>
           <div className="job-heading-actions">
-            {pack && ['sent','needs_verification'].includes(pack.status) && (pack.resume_dirty || editorUnsaved) &&
-              <button className="workspace-primary" disabled={disabled || !editorReady} onClick={() => void exportMaterials(false)}>重新导出 PDF</button>}
-            {pack && job.platform === 'boss' && pack.id === versions[0]?.id && !pack.resume_dirty && !editorUnsaved &&
-              <button className="workspace-secondary" disabled={disabled || !editorReady} onClick={() => void formalPdf(pack)}>{pack.pdf_approval ? '正式 PDF 已审核' : '审核正式 PDF'}</button>}
             {review && pack && review.id === pack.id && <dialog className="formal-review" ref={el => { if (el && !el.open) el.showModal(); }} onCancel={() => setReview(null)}>
               <header><strong>{pack.company} · {review.name}</strong><button disabled={submitting} onClick={() => setReview(null)}>返回修改</button></header>
               <img alt="待发送的正式 PDF 第 1 页" src={'data:image/png;base64,' + review.image} />
               <footer>确认后仅在 BOSS 索要附件时允许发送此版本。修改后需重新审核。
                 <button className="workspace-primary" disabled={disabled || editorUnsaved} onClick={() => void formalPdf(pack, review.sha)}>确认可发送此 PDF</button></footer>
             </dialog>}
-            {pack?.status === 'ready' && <button className="workspace-secondary" disabled={disabled} onClick={() => { setRevision(''); setModal('revision'); }}><Sparkles size={15} />{t('定向修改', 'Request changes')}</button>}
-            {pack && <button className="workspace-secondary" disabled={disabled} onClick={() => { setRevision(''); setModal('regenerate'); }}>{t('重新生成', 'Regenerate')}</button>}
-            {!pack && <button className="workspace-primary" disabled={disabled} onClick={() => void submit('prepare', { job_ids: [job.id] })}>{t('生成定制简历', 'Generate résumé')}<ArrowRight size={15} /></button>}
+            {pack?.status === 'ready' && <button className="workspace-secondary request-changes" aria-label={t('定向修改', 'Request changes')} disabled={disabled}
+              onClick={() => { setRevision(''); setModal('revision'); }}><Sparkles size={16}/><span>{t('定向修改', 'Request changes')}</span></button>}
+            {pack && ['sent','needs_verification'].includes(pack.status) && (pack.resume_dirty || editorUnsaved) &&
+              <button className="workspace-primary" disabled={disabled || !editorReady} onClick={() => void exportMaterials(false)}>{t('重新导出 PDF', 'Export PDF')}</button>}
             {pack?.status === 'ready' && (pack.resume_dirty || editorUnsaved) &&
-              <button className="workspace-primary" disabled={disabled || !editorReady || !greeting.trim()} onClick={() => { setError(null); setModal('keyword-review'); }}>{t('确认并导出', 'Confirm and export')}<ArrowDownToLine size={15} /></button>}
-            {pack && !pack.resume_dirty && !editorUnsaved && <a className="workspace-primary" href={packageUrl(pack, 'pdf')} download><ArrowDownToLine size={15} />{t('下载 PDF', 'Download PDF')}</a>}
+              <button className="workspace-primary" disabled={disabled || !editorReady || !greeting.trim()} onClick={() => { setError(null); setModal('keyword-review'); }}>
+                <ArrowDownToLine size={16}/>{t('确认并导出', 'Export')}</button>}
+            {pack && !pack.resume_dirty && !editorUnsaved && <a className="workspace-primary" href={packageUrl(pack, 'pdf')} download>
+              <ArrowDownToLine size={16}/>{t('下载 PDF', 'Download PDF')}</a>}
+            <MoreActions label={t('更多岗位操作', 'More job actions')}>
+              {pack && job.platform === 'boss' && pack.id === versions[0]?.id && !pack.resume_dirty && !editorUnsaved &&
+                <button disabled={disabled || !editorReady} onClick={() => void formalPdf(pack)}>
+                  <BadgeCheck size={16}/>{pack.pdf_approval ? '正式 PDF 已审核' : '审核正式 PDF'}</button>}
+              {pack && <button disabled={disabled} onClick={() => { setRevision(''); setModal('regenerate'); }}>
+                <RefreshCw size={16}/>{t('重新生成', 'Regenerate')}</button>}
+              <button onClick={() => setAddingJob(true)}><Plus size={16}/>{t('添加 JD', 'Add job')}</button>
+              <button className="destructive" disabled={disabled} onClick={() => { setError(null); setDeletingJob(true); }}>
+                <Trash2 size={16}/>{t('删除当前岗位', 'Delete selected job')}</button>
+            </MoreActions>
+            {!singlePane && <button className="icon-button inspector-toggle" aria-controls="job-inspector" aria-expanded={showDetails}
+              aria-label={t('切换岗位详情', 'Toggle inspector')} title={t('切换岗位详情', 'Toggle inspector')} onClick={() => setInspectorHidden(!inspectorHidden)}>
+              <PanelRight size={20}/></button>}
           </div>
-        </section>
-        <div className={`workspace-progress ${jobActive ? 'working' : ''}`} role="status" aria-live="polite">{jobActive ? <LoaderCircle className="spin" size={16} /> : <Check size={16} />}<span className="progress-copy" key={progressText}>{progressText}</span>{active && !jobActive && <small>其他岗位正在处理，可以继续操作当前岗位</small>}</div>
+        </>}
+      </header>
+      {error && <div className="workspace-alert" role="alert"><CircleAlert size={17} /><span>{error}</span><button aria-label="关闭错误提示" onClick={() => setError(null)}><X size={16} /></button></div>}
+      {notice && !dialogOpen && <div className="workspace-notice" role="status"><CircleCheck size={17}/>{notice}</div>}
+      {bossApplyTask && activeTask(bossApplyTask) && !bossApplyTask.current_job_id &&
+        <div className="workspace-progress working" role="status"><LoaderCircle className="spin" size={16} />{bossApplyTask.progress}</div>}
+      {job ? <>
+        {singlePane && <nav className="compact-panes" aria-label={t('工作区', 'Workspace')}>
+          <button aria-pressed={!showDetails} onClick={() => setMobilePane('resume')}>{t('简历', 'Résumé')}</button>
+          <button aria-pressed={showDetails} onClick={() => setMobilePane('details')}>{t('岗位与材料', 'Job and materials')}</button>
+        </nav>}
+        {(jobActive || active || pack?.status === 'needs_verification') && <div className={`workspace-progress ${jobActive ? 'working' : ''}`} role="status">
+          {jobActive ? <LoaderCircle className="spin" size={16}/> : <CircleAlert size={16}/>}
+          <span>{progressText}</span>{active && !jobActive && <small>其他岗位正在处理，可以继续操作当前岗位</small>}
+        </div>}
         {failure && <div className="workspace-alert" role="alert"><CircleAlert size={17} /><span>{failure.error || '任务已中断，请重新准备材料。'}</span></div>}
         {!active && latestTask?.status === 'failed' && latestTask !== failure && <div className="workspace-alert" role="alert"><CircleAlert size={17} /><span>{latestTask.error}</span></div>}
-        <div className="application-content workbench-content">
-          <section className="workbench-document">
+        <div className="workbench-content">
+          <section className="workbench-document" ref={documentArea} aria-label={t('简历编辑器', 'Résumé editor')}>
             {pack ? <article className="resume-card">
-              <div className="card-heading"><div><FileText size={16} /><h2>{t('定制简历', 'Tailored résumé')}</h2><span>{pack.resume_dirty || editorUnsaved ? '草稿' : pack.pdf_approval ? '附件已审核' : '已导出 · 附件待审核'}</span></div>
-                {pack.status === 'sent' && pack.delivery_original?.image && <a href={packageUrl(pack, 'original_image')} download>下载原投递 PNG</a>}
-                {!pack.resume_dirty && !editorUnsaved && <a href={packageUrl(pack, 'image')} download>{t('下载 PNG', 'Download PNG')}</a>}
-              </div>
               <ResumeEditor key={`${pack.id}:${editorReload}`} ref={resumeEditor} packageId={pack.id} needsExport={!!pack.resume_dirty}
+                onFindJob={findJob}
                 readOnly={!!jobActive || !['ready','sent','needs_verification'].includes(pack.status)} onReady={setEditorReady} onUnsaved={setEditorUnsaved}
+                statusLabel={pack.resume_dirty || editorUnsaved ? t('草稿', 'Draft') : pack.pdf_approval ? t('正式 PDF 已审核', 'PDF approved') : t('已导出', 'Exported')}
+                downloads={<>
+                  {pack.status === 'sent' && pack.delivery_original?.image && <a href={packageUrl(pack, 'original_image')} download>下载原投递 PNG</a>}
+                  {!pack.resume_dirty && !editorUnsaved && <a href={packageUrl(pack, 'image')} download aria-label={t('下载 PNG', 'Download PNG')} title={t('下载 PNG', 'Download PNG')}><ImageDown size={16}/><span>PNG</span></a>}
+                </>}
                 onSaved={() => void refresh().catch(reason => setError((reason as Error).message))} />
-            </article> : <article className="workspace-card preparation-card">
-              <FileText size={26} /><h2>{t('定制简历', 'Tailored résumé')}</h2>
-              <p>{t('生成后可以直接在这里编辑简历。', 'Generated résumés can be edited here.')}</p>
+            </article> : <article className="preparation-card">
+              <DocumentArtwork/>
+              <h2>{t('为这个岗位准备简历', 'Prepare a tailored résumé')}</h2>
+              <p>{t('根据岗位要求，从项目档案中挑选相关经历。', 'Select relevant experience from your project records.')}</p>
               {!jobActive && websiteProjectsOption}
+              <button className="workspace-primary" disabled={disabled} onClick={() => void submit('prepare', { job_ids: [job.id] })}>
+                <Sparkles size={16}/>{t('生成定制简历', 'Generate résumé')}</button>
             </article>}
           </section>
-          <aside className="workbench-inspector">
+          <aside className="workbench-inspector" id="job-inspector" aria-label={t('岗位与材料', 'Job and materials')}>
             <nav className="workbench-tabs" aria-label={t('岗位详情', 'Job details')}>
-              {([['jd', '岗位 JD', 'Job description'], ['ats', 'ATS 匹配', 'ATS match'], ['pdf', 'PDF 检查', 'PDF check'],
-                 ['materials', '申请材料', 'Materials'], ['versions', '版本', 'Versions'], ['application', '投递', 'Application']] as const)
-                .map(([id, zh, en]) => <button key={id} type="button" aria-pressed={panel === id} disabled={id !== 'jd' && id !== 'application' && !pack}
-                  onClick={() => setPanel(id)}>{t(zh, en)}</button>)}
+              {inspectorTabs.map(([id, zh, en, shortZh, shortEn, Icon]) =>
+                <button key={id} type="button" aria-label={t(zh, en)} title={t(zh, en)} aria-pressed={panel === id}
+                  disabled={id !== 'jd' && id !== 'application' && !pack} onClick={() => setPanel(id)}>
+                  <Icon size={18} strokeWidth={panel === id ? 2 : 1.7}/><span>{t(shortZh, shortEn)}</span></button>)}
             </nav>
+            <div className="inspector-body" ref={inspectorArea}>
             {panel === 'jd' && <article className="workspace-card analysis-card workbench-side-card">
-              <div className="card-heading"><h2>{t('岗位描述', 'Job description')}</h2><button className="workspace-secondary" onClick={() => setModal('jd')}>{t('展开', 'Expand')}</button></div>
-              <details open={!!job.match.reason && !needsAnalysis}><summary>{t('岗位分析', 'Job analysis')}</summary>
-                {job.match.reason && <p>{job.match.reason}</p>}{job.match.evidence && <p>{job.match.evidence}</p>}
-                {!!job.match.requirements?.length && <ul>{job.match.requirements.map((item, index) =>
-                  <li key={index}><strong>{item.kind}</strong> · {item.requirement}</li>)}</ul>}
-              </details>
-              <button className="workspace-secondary" disabled={disabled} onClick={() => void submit('analyze', { job_ids: [job.id] })}>{t('分析 JD', 'Analyze job description')}</button>
+              <div className="card-heading"><h2>{t('岗位描述', 'Job description')}</h2><button className="icon-button" title={t('展开', 'Expand')} aria-label={t('展开', 'Expand')} onClick={() => setModal('jd')}><Maximize2 size={16}/></button></div>
+              {!needsAnalysis && (job.match.reason || job.match.evidence || !!job.match.requirements?.length) &&
+                <section className="analysis-summary">
+                  <h3><Sparkles size={16}/>{t('岗位分析', 'Job analysis')}</h3>
+                  {job.match.reason && <p>{job.match.reason}</p>}
+                  {(job.match.evidence || !!job.match.requirements?.length) && <details key={job.id}>
+                    <summary>{t('查看分析依据与要求', 'Show evidence and requirements')}</summary>
+                    {job.match.evidence && <p>{job.match.evidence}</p>}
+                    {!!job.match.requirements?.length && <ul>{job.match.requirements.map((item, index) =>
+                      <li key={index}><strong>{item.kind}</strong> · {item.requirement}</li>)}</ul>}
+                  </details>}
+                </section>}
+              <div className="analysis-actions">
+                <button className="workspace-secondary" disabled={disabled} onClick={() => void submit('analyze', { job_ids: [job.id] })}>
+                  {needsAnalysis ? <Sparkles size={15}/> : <RefreshCw size={15}/>}
+                  {needsAnalysis ? t('分析 JD', 'Analyze job description') : t('重新分析 JD', 'Reanalyze job description')}
+                </button>
+                {singlePane && !pack && <button className="workspace-primary" onClick={() => setMobilePane('resume')}>{t('准备简历', 'Prepare résumé')}<ArrowRight size={15}/></button>}
+              </div>
               {job.structure_pending && <div>
                 <p>{structureTask && activeTask(structureTask) ? t('原文已保存，正在后台拆解字段。', 'Original saved. Extracting fields in the background.')
                   : t('原文已保存，仍可使用。', 'The saved original is available.')}</p>
@@ -541,13 +735,17 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
             </article>}
             {panel === 'materials' && pack && <>
               <article className="workspace-card greeting-card">
-                <div className="card-heading"><h2>{t('打招呼语', 'Recruiter message')}</h2><span>{greeting.length}</span></div>
+                <div className="card-heading"><h2>{t('打招呼语', 'Recruiter message')}</h2>
+                  <button className="text-button" disabled={!greeting.trim()} onClick={() => void copyGreeting()}>
+                    <Copy size={15}/>{t('复制', 'Copy')}
+                  </button>
+                </div>
                 <textarea aria-label={t('打招呼语', 'Recruiter message')} maxLength={500} value={greeting} readOnly={pack.status !== 'ready' || !!jobActive} onChange={event => setGreeting(event.target.value)} />
-                <div className="greeting-footer"><span role="status">{notice || (greeting !== pack.greeting ? t('尚未保存', 'Unsaved') : t('已保存', 'Saved'))}</span>
+                <footer className="greeting-footer"><span role="status">{greeting !== pack.greeting ? t('尚未保存', 'Unsaved') : t('已保存', 'Saved')} · {greeting.length}/500</span>
                   {pack.status === 'ready' && <div className="greeting-actions">
                     <button disabled={disabled} onClick={() => void applyGreetingTemplate()}>{t('套用模板', 'Use template')}</button>
                     <button disabled={disabled || !greeting.trim() || greeting === pack.greeting} onClick={() => void saveGreeting()}>{t('保存修改', 'Save changes')}</button>
-                  </div>}</div>
+                  </div>}</footer>
               </article>
               <SupplementCards key={'supplements-' + pack.id} pack={pack} unsaved={editorUnsaved} disabled={disabled || !editorReady} action={jobActive?.action} onGenerate={kind => void generateSupplement(kind)} />
               <WebsiteProjectsCard key={pack.id} packageId={pack.id} projects={pack.website_projects}
@@ -555,14 +753,20 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
                 disabled={disabled || !editorReady} generating={jobActive?.action === 'website_projects'} onGenerate={() => void generateWebsiteProjects()} />
             </>}
             {panel === 'application' && <article className="workspace-card submission-card workbench-side-card">
-              <h2>{t('申请状态', 'Application status')}</h2>
-              <p>{hasReceipt ? t('已投递 · 平台已确认', 'Submitted · Confirmed by platform') :
-                job.manual_sent_at ? t('已投递 · 手动标记', 'Submitted · Manually marked') : jobState(job, pack, false)}</p>
-              {(!hasReceipt || job.manual_sent_at) && <label className="manual-delivery-option">
-                <input type="checkbox" checked={!!job.manual_sent_at} disabled={disabled}
-                  onChange={event => void setManualDelivery(event.target.checked)} />
-                {t('手动标记为已投递', 'Manually mark as submitted')}
-              </label>}
+              <div className="card-heading">
+                <h2>{t('申请状态', 'Application status')}</h2>
+                {job.url && <a className="text-button" href={job.url} target="_blank" rel="noreferrer">
+                  {t('打开招聘链接', 'Open listing')}<ExternalLink size={14}/>
+                </a>}
+              </div>
+              <section className="submission-state" data-sent={hasReceipt || !!job.manual_sent_at}>
+                {hasReceipt || job.manual_sent_at ? <CircleCheck size={22}/> : pack?.status === 'needs_verification' ? <CircleAlert size={22}/> : <Send size={21}/>}
+                <div><h3>{hasReceipt ? t('已投递 · 平台已确认', 'Submitted · Confirmed by platform') :
+                  job.manual_sent_at ? t('已投递 · 手动标记', 'Submitted · Manually marked') :
+                  pack?.status === 'ready' ? pack.resume_dirty || editorUnsaved ? t('待确认', 'Pending review') : t('材料已就绪', 'Materials ready') : jobState(job, pack, false)}</h3>
+                  <p>{sourceName(job)}{job.company && ' · ' + job.company}</p>
+                </div>
+              </section>
               {shixiseng && !hasReceipt && !job.manual_sent_at && <>
                 <p>实习僧将替换账号中的中文附件，并随附在线简历。工作台会回下载核对最新版 PDF 后再提交。</p>
                 <button className="workspace-secondary" disabled={disabled || browserBusy} onClick={() => void openSxs()}>打开实习僧登录</button>
@@ -573,15 +777,37 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
               </>}
               {!shixiseng && pack?.status === 'needs_verification' && <button className="workspace-secondary" disabled={disabled} onClick={() => void submit('verify', { package_ids: [pack.id] })}>{t('核实发送结果', 'Verify delivery')}</button>}
               {pack?.status === 'ready' && canDeliver && !hasReceipt && !job.manual_sent_at && <>
-                <p>{jobConnection?.message || t('投递前检查平台登录状态', 'Check your platform login before submitting.')}</p>
-                <button className="workspace-secondary" disabled={disabled || browserBusy} onClick={() => void checkConnection(jobPlatform)}>{t('检查登录状态', 'Check login')}</button>
-                <button className="workspace-primary" disabled={disabled || browserBusy || pack.resume_dirty || editorUnsaved || !jobConnection?.loggedIn || !jobConnection?.canSubmit || !greeting.trim()} onClick={() => void send()}>{t('确认并投递', 'Confirm and submit')}</button>
+                <p>{!snapshot?.configured ? t('尚未连接招聘服务。你可以下载简历、复制打招呼语，前往招聘平台手动投递。', 'No recruiting service connected. Download your résumé and copy the message to apply manually.') :
+                  pack.resume_dirty || editorUnsaved ? t('请先确认修改并重新导出简历。', 'Review your changes and export the résumé first.') :
+                  jobConnection?.message || t('投递前请先检查平台登录状态。', 'Check your platform login before submitting.')}</p>
+                <div className="submission-actions">
+                  <button className="workspace-secondary" disabled={disabled || browserDisabled} onClick={() => void checkConnection(jobPlatform)}>{t('检查登录状态', 'Check login')}</button>
+                  <button className="workspace-primary" disabled={disabled || browserDisabled || pack.resume_dirty || editorUnsaved || !jobConnection?.loggedIn || !jobConnection?.canSubmit || !greeting.trim()} onClick={() => void send()}>{t('确认并投递', 'Confirm and submit')}</button>
+                </div>
               </>}
-              {job.url && <a className="workspace-secondary" href={job.url} target="_blank" rel="noreferrer">{t('打开招聘链接', 'Open listing')}<ExternalLink size={14} /></a>}
+              {(!hasReceipt || job.manual_sent_at) && <label className="manual-delivery-option">
+                <input type="checkbox" checked={!!job.manual_sent_at} disabled={disabled}
+                  onChange={event => void setManualDelivery(event.target.checked)} />
+                {t('手动标记为已投递', 'Manually mark as submitted')}
+              </label>}
             </article>}
+            </div>
           </aside>
         </div>
-      </> : <section className="workspace-welcome"><span className="preparation-icon"><BriefcaseBusiness size={30} /></span><h1>{snapshot ? '从一个合适的岗位开始' : '正在读取你的申请'}</h1><p>搜索岗位，准备定制简历，在这里完成每一步申请。</p>{active && <div className="workspace-progress" role="status"><LoaderCircle className="spin" size={16} />{active.progress}</div>}{latestTask?.error && <div className="workspace-alert" role="alert">{latestTask.error}</div>}<button className="workspace-primary" disabled={!snapshot || disabled} onClick={() => setModal('search')}><Search size={16} />搜索岗位</button></section>}
+      </> : <section className="workspace-welcome">
+        {snapshot ? <>
+          <DocumentArtwork/>
+          <h1>{t('添加第一个岗位', 'Add your first job')}</h1>
+          <p>{t('粘贴岗位描述、导入文件或添加招聘链接，开始准备简历。', 'Paste a job description, import a file or add a link to get started.')}</p>
+          <div className="welcome-actions">
+            <button className="workspace-primary" disabled={disabled} onClick={() => setAddingJob(true)}><Plus size={17}/>{t('添加 JD', 'Add job')}</button>
+            {snapshot.configured ? <button className="workspace-secondary" onClick={() => setModal('search')}><Search size={16}/>{t('搜索岗位', 'Find jobs')}</button> :
+              <button className="workspace-secondary" onClick={() => void openSettings()}><Settings size={16}/>{t('设置模型', 'Model settings')}</button>}
+          </div>
+        </> : <div className="workspace-progress" role="status"><LoaderCircle className="spin" size={18}/>{t('正在读取岗位…', 'Loading jobs…')}</div>}
+        {active && <div className="workspace-progress" role="status"><LoaderCircle className="spin" size={16}/>{active.progress}</div>}
+        {latestTask?.error && <div className="workspace-alert" role="alert">{latestTask.error}</div>}
+      </section>}
     </main>
     {modal && <div className="workspace-modal-backdrop" onClick={event => { if (event.target === event.currentTarget && !(modal === 'keyword-review' && submitting)) setModal(null); }} onKeyDown={event => { if (event.key === 'Escape' && !(modal === 'keyword-review' && submitting)) setModal(null); }}><section className={`workspace-modal ${modal === 'jd' || modal === 'keyword-review' ? 'jd-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title"><header><h2 id="workspace-dialog-title">{modal === 'batch' ? 'BOSS 批量投递' : modal === 'attachments' ? t('BOSS 附件简历', 'BOSS attachments') : modal === 'favorites' ? t('导入 BOSS 收藏', 'Import BOSS favorites') : modal === 'search' ? '寻找新的岗位' : modal === 'settings' ? '平台与设置' : modal === 'revision' ? '修改定制材料' : modal === 'regenerate' ? '重新生成简历' : modal === 'keyword-review' ? t('导出前的关键词参考', 'Keyword reference before export') : '完整岗位说明'}</h2><button autoFocus aria-label="关闭窗口" disabled={modal === 'keyword-review' && submitting} onClick={() => setModal(null)}><X size={20} /></button></header>
       {modal === 'keyword-review' && job && pack && <ResumeScore key={pack.id} packageId={pack.id} revision={pack.editor_revision || 0} unsaved={editorUnsaved}
@@ -618,11 +844,11 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
         </div>
         {batchIds.length > 0 && !batchReady && <p>材料有变化，请重新选择。</p>}
         {error && <p role="alert">{error}</p>}
-        <div className="batch-footer">
+        <footer className="batch-footer">
           <span>{snapshot?.configured ? '确认后将逐一联系招聘者。' : '尚未连接招聘服务，当前只可预览。'}</span>
           <button className="workspace-primary" disabled={!snapshot?.configured || submitting || browserBusy || !batchReady}
             onClick={() => void submit('boss-batch', {package_ids: batchIds, boss_batch: batch})}>确认并投递 {batchIds.length} 个岗位</button>
-        </div>
+        </footer>
       </div>}
       {modal === 'attachments' && <div className="attachment-review">
         <p>检查近期聊天中的附件请求，按公司和岗位匹配最新版已确认简历。聊天已发送、匹配不唯一或回执待核实的会跳过。</p>
@@ -666,7 +892,20 @@ export default function DeliveryPage({ onSettings }: { onSettings: () => void })
       {modal === 'regenerate' && job && <form onSubmit={event => { event.preventDefault(); void submit('prepare', { job_ids: [job.id], revision, fresh: true }); }}><label>生成要求（选填）<textarea aria-label="生成要求（选填）" value={revision} onChange={event => setRevision(event.target.value)} placeholder="可以留空，也可以指定项目、重点或表达方式。" maxLength={4000} rows={5} /></label>{websiteProjectsOption}<p>根据完整 JD 和最新个人资料重新选择项目并编写简历，原有版本和手动修改会保留。</p><button className="workspace-primary" disabled={disabled} type="submit">开始重新生成<ArrowRight size={16} /></button></form>}
       {error && <p className="modal-error" role="alert">{error}</p>}
     </section></div>}
-    {deletingJob && job && <div className="workspace-modal-backdrop"><section className="workspace-modal" role="dialog" aria-modal="true" aria-labelledby="delete-job-title"><header><h2 id="delete-job-title">删除岗位</h2><button disabled={submitting} aria-label="关闭删除窗口" onClick={() => setDeletingJob(false)}><X size={20} /></button></header><p>确认删除「{job.company} · {job.title}」？岗位将从列表移除，岗位原文、申请材料和投递记录会保留。</p><div className="settings-buttons"><button className="workspace-secondary" disabled={submitting} onClick={() => setDeletingJob(false)}>取消</button><button className="workspace-primary" disabled={submitting || !!jobActive} onClick={() => void deleteJob()}>{submitting ? '正在删除…' : '确认删除'}</button></div>{error && <p role="alert">{error}</p>}</section></div>}
+    {deletingJob && job && <div className="workspace-modal-backdrop"
+      onKeyDown={event => { if (!submitting && event.key === 'Escape') setDeletingJob(false); }}>
+      <section className="workspace-modal delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-job-title">
+        <header><h2 id="delete-job-title">删除岗位</h2>
+          <button disabled={submitting} aria-label="关闭删除窗口" onClick={() => setDeletingJob(false)}><X size={20}/></button>
+        </header>
+        <p>确认删除「{job.company} · {job.title}」？岗位将从列表移除，岗位原文、申请材料和投递记录会保留。</p>
+        <div className="settings-buttons">
+          <button autoFocus className="workspace-secondary" disabled={submitting} onClick={() => setDeletingJob(false)}>取消</button>
+          <button className="workspace-primary" disabled={submitting || !!jobActive} onClick={() => void deleteJob()}>{submitting ? '正在删除…' : '确认删除'}</button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </section>
+    </div>}
     {addingJob && <AddJobDialog onClose={() => setAddingJob(false)} onSaved={onJobSaved} onApplyStarted={taskId => {
       setAddingJob(false); setBossApplyTaskId(taskId); setFilter('全部岗位'); setCompanyFilter('all'); setQuery(''); setVersionId('');
       void refresh().catch(reason => setError((reason as Error).message));

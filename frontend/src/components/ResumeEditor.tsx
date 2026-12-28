@@ -1,15 +1,20 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Check, CircleAlert, Expand, LoaderCircle, Minimize2 } from 'lucide-react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { CircleAlert, Expand, FileText, List, LoaderCircle, Minimize2 } from 'lucide-react';
 import { api } from '../types';
+import { useLanguage } from '../language';
 
 export type ResumeEditorHandle = { flush: () => Promise<number>; highlight: (word: string) => void; restoreText: (from: string, to: string) => void };
 type EditorDocument = { document: string; revision: number; dirty: boolean };
-type Props = { packageId: string; readOnly: boolean; needsExport: boolean; onSaved: () => void; onUnsaved: (value: boolean) => void; onReady: (value: boolean) => void };
+type Props = {
+  packageId: string; readOnly: boolean; needsExport: boolean; downloads: ReactNode; statusLabel: string;
+  onSaved: () => void; onUnsaved: (value: boolean) => void; onReady: (value: boolean) => void; onFindJob: () => void;
+};
 
-export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ packageId, readOnly, needsExport, onSaved, onUnsaved, onReady }, ref) {
+export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ packageId, readOnly, needsExport, downloads, statusLabel, onSaved, onUnsaved, onReady, onFindJob }, ref) {
+  const t = useLanguage();
   const frame = useRef<HTMLIFrameElement>(null);
-  const callbacks = useRef({ onSaved, onUnsaved, onReady });
-  callbacks.current = { onSaved, onUnsaved, onReady };
+  const callbacks = useRef({ onSaved, onUnsaved, onReady, onFindJob });
+  callbacks.current = { onSaved, onUnsaved, onReady, onFindJob };
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   const mounted = useRef(false);
@@ -39,6 +44,17 @@ export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ pac
   const [error, setError] = useState('');
   const [height, setHeight] = useState(1123);
   const [expanded, setExpanded] = useState(false);
+  const zoomLabel = expanded ? t('收起编辑', 'Exit full screen') : t('放大编辑', 'Full screen');
+  const fieldLabel = fields ? t('返回排版预览', 'Return to preview') : t('分段编辑', 'Edit sections');
+
+  useEffect(() => {
+    if (!expanded) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (!event.isComposing && event.key === 'Escape') setExpanded(false);
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [expanded]);
 
   function post(type: string, data: Record<string, unknown> = {}) {
     frame.current?.contentWindow?.postMessage({ type, packageId, ...data }, '*');
@@ -106,6 +122,11 @@ export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ pac
     function receive(event: MessageEvent) {
       if (event.source !== frame.current?.contentWindow || event.data?.packageId !== packageId) return;
       const message = event.data;
+      if (message.type === 'resume.escape') setExpanded(false);
+      if (message.type === 'resume.find-job') {
+        setExpanded(false);
+        callbacks.current.onFindJob();
+      }
       if (message.type === 'resume.ready' && typeof message.content === 'string') {
         saved.current = message.content;
         content.current = message.content;
@@ -141,9 +162,21 @@ export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ pac
   }, [needsExport]);
 
   return <div className={`resume-editor ${expanded ? 'expanded' : ''}`}>
-    <div className="resume-editor-toolbar"><span role="status">{error ? <CircleAlert size={13} /> : status.includes('正在') ? <LoaderCircle className="spin" size={13} /> : <Check size={13} />}{readOnly && loaded.current ? '查看简历' : status}</span><button onClick={() => setExpanded(value => !value)}>{expanded ? <Minimize2 size={14} /> : <Expand size={14} />}{expanded ? '收起编辑' : '放大编辑'}</button></div>
+    <header className="resume-editor-toolbar">
+      <div className="document-name"><FileText size={17}/><h2>{t('定制简历', 'Résumé')}</h2>
+        <span role="status" title={status}>{error ? <CircleAlert size={14}/> : status.includes('正在') ?
+          <LoaderCircle className="spin" size={14}/> : null}
+          {readOnly && loaded.current ? t('只读', 'Read only') : status === '点击文字即可编辑' || status === '修改已导出' ? statusLabel : status}</span>
+      </div>
+      <div className="editor-actions">
+        {!readOnly && document && <button disabled={!loaded.current} aria-label={fieldLabel} title={fieldLabel} aria-pressed={!!fields} onClick={toggleFields}>
+          {fields ? <FileText size={16}/> : <List size={17}/>}<span>{fieldLabel}</span></button>}
+        {downloads}
+        <button aria-label={zoomLabel} title={zoomLabel} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>
+          {expanded ? <Minimize2 size={16}/> : <Expand size={16}/>}</button>
+      </div>
+    </header>
     {error && <p className="editor-error" role="alert">{error}</p>}
-    {!readOnly && document && <button className="workspace-secondary" onClick={toggleFields}>{fields ? '返回排版预览' : '分段编辑'}</button>}
     <div className="resume-editor-area">
       {fields && <div className="resume-fields">{fields.map((node, i) =>
         <textarea key={i} aria-label={`简历文本 ${i + 1}`} readOnly={readOnly} defaultValue={node.data}

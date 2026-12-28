@@ -128,8 +128,8 @@ def editor_document(source: str, package_id: str, revision: int, read_only: bool
     style = html.Element("style")
     style.text = ("html, body {background:#fff!important; padding:0!important; margin:0!important;}"
                   "body[data-page-mode] main.sheet {width:210mm;min-height:297mm;margin:0;box-shadow:none;}"
-                  "main.sheet[contenteditable=true]:focus {outline:2px solid #789267;outline-offset:-2px;}"
-                  "main.sheet[contenteditable=true] {cursor:text;caret-color:#24471b;user-select:text;}")
+                  "main.sheet[contenteditable=true]:focus {outline:2px solid #2784ee;outline-offset:-2px;}"
+                  "main.sheet[contenteditable=true] {cursor:text;caret-color:#0066d6;user-select:text;}")
     head.append(style)
     script = html.Element("script")
     script.text = "const resumeEditorConfig = " + json.dumps(

@@ -3,7 +3,6 @@ import DeliveryPage from './components/DeliveryPage';
 import SettingsPage, { type ModelSettings } from './components/SettingsPage';
 import { LanguageContext, type Language } from './language';
 import { api } from './types';
-import './styles/delivery.css';
 
 export default function App() {
   const [showSettings, setShowSettings] = useState(window.location.hash === '#settings');

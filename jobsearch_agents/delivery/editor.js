@@ -18,6 +18,15 @@
   sheet.setAttribute('aria-label', '简历正文');
   sheet.setAttribute('role', 'textbox');
   sheet.setAttribute('aria-multiline', 'true');
+  // 沙箱内的键盘事件不会冒泡到工作台。只转交这两个界面快捷键。
+  window.addEventListener('keydown', event => {
+    if (event.isComposing || event.defaultPrevented) return;
+    if (event.key === 'Escape') send('resume.escape');
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      send('resume.find-job');
+    }
+  });
   sheet.addEventListener('input', () => {
     if (!readOnly) send('resume.changed', {content: sheet.innerHTML});
     reportHeight();

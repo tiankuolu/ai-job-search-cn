@@ -1,0 +1,193 @@
+/* 表单和批量复核使用同一套窗口，始终保留明确的退出方式。 */
+.workspace-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: rgb(16 26 45 / 28%);
+  backdrop-filter: blur(5px);
+  animation: appear var(--motion-fast) var(--ease);
+}
+.workspace-modal, .formal-review {
+  --inset: clamp(1.25rem, 2.2vw, 2rem);
+  width: min(100%, 34rem);
+  max-height: calc(100dvh - 3rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+  padding: 0 var(--inset) var(--inset);
+  border-radius: 1.4rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-soft);
+  box-shadow: 0 20px 72px rgb(13 25 50 / 21%), 0 3px 9px rgb(13 25 50 / 9%);
+  animation: present var(--motion-base) var(--ease);
+  overflow-wrap: anywhere;
+}
+.workspace-modal:has(.batch-review), .add-job-modal, .jd-modal { width: min(100%, 44rem); }
+:is(.workspace-modal,.formal-review) > header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .85rem;
+  background: var(--surface);
+  padding: 1.65rem 0 1.2rem;
+}
+.workspace-modal > header h2 { font-size: 1.315rem; line-height: 1.4; font-weight: 650; letter-spacing: -.025em; }
+.workspace-modal > header button {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: 50%;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+}
+.workspace-modal > header button:hover { background-color: var(--track); color: var(--ink); }
+.workspace-modal :is(form, .url-import-area, .attachment-review, .workspace-settings), .full-jd {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0,1fr);
+}
+.workspace-modal p { color: var(--ink-soft); font-size: var(--size-body); line-height: 1.7; }
+.workspace-modal .checkbox-label, .website-projects-option { cursor: pointer; }
+.batch-explanation { text-wrap: pretty; }
+.workspace-modal p[role=alert], .modal-error { color: var(--danger); }
+.workspace-modal p[role=status], .workspace-modal .add-job-subtitle { font-size: var(--size-label); color: var(--muted); }
+.add-job-subtitle { margin-top: .33rem; }
+.workspace-modal :is(form,.workspace-settings) label, .settings-panel label {
+  display: grid;
+  gap: .42rem;
+  font-size: var(--size-label);
+  font-weight: 550;
+  min-width: 0;
+}
+:is(.workspace-modal,.settings-panel) :is(input,select,textarea) { font-size: var(--size-body); font-weight: 400; }
+.workspace-modal :is(form,.workspace-settings) label:has(input[type=checkbox]), .website-projects-option, .attachment-review > label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  font-weight: 400;
+}
+.generation-options {
+  margin: 0;
+  padding: .8rem .95rem;
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .85rem 1.05rem;
+  min-width: 0;
+  font-size: var(--size-label);
+}
+.generation-options legend { padding-inline: .3rem; color: var(--muted); }
+.preparation-card .generation-options {
+  border: 0;
+  margin: 1.35rem auto 1.6rem;
+  padding: .55rem 0 0;
+  gap: .65rem;
+  justify-content: center;
+  max-width: 100%;
+}
+.preparation-card .website-projects-option {
+  min-height: 2.4rem;
+  background: var(--surface);
+  border-radius: .74rem;
+  box-shadow: 0 1px 3px var(--line-soft);
+  cursor: pointer;
+  padding: .45rem .9rem;
+}
+.preparation-card .website-projects-option:has(:checked) { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.preparation-card > button { margin-top: .8rem; }
+.preparation-card fieldset + button { margin-top: 0; }
+.settings-buttons { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.settings-account { display: flex; align-items: center; gap: .8rem; padding: .85rem 1rem; background: var(--surface-2); border-radius: .8rem; }
+.settings-account svg { color: var(--accent); }
+.search-options { display: flex; align-items: flex-end; gap: 1.25rem; }
+.search-options label { flex: 1; }
+.search-options span { display: flex; align-items: center; gap: .3rem; color: var(--muted); min-height: var(--control); }
+.full-jd p { white-space: pre-wrap; }
+.full-jd a { justify-self: start; }
+:is(.attachment-review,.workspace-modal form) ul { margin: 0; padding-left: 1.35rem; color: var(--ink-soft); }
+.attachment-review li { margin-top: .55rem; }
+.delete-dialog .settings-buttons { margin-top: 1.25rem; justify-content: flex-end; }
+.delete-dialog .workspace-primary { background: var(--danger); }
+.delete-dialog .workspace-primary:hover:enabled { background: color-mix(in srgb,var(--danger) 88%,black); }
+.import-modes { margin-bottom: 1.25rem; }
+.job-form-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.add-job-modal textarea { min-height: 7.5rem; height: clamp(8rem,19vh,15rem); }
+.job-upload-area {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: .5rem;
+  padding: 1.35rem;
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent);
+  border-radius: .85rem;
+  color: var(--accent);
+}
+.job-upload-area span { color: var(--ink-soft); font-size: var(--size-label); }
+.job-upload-area input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.job-upload-area:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.add-job-modal .import-result { color: var(--success); }
+.import-form-footer, .batch-footer, .formal-review footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--size-label);
+}
+:is(.import-form-footer, .batch-footer, .formal-review footer) button { flex: none; }
+.batch-toolbar, .batch-item-heading { display: flex; align-items: center; gap: .75rem; }
+.batch-toolbar strong { margin-right: auto; font-size: .94rem; }
+.batch-toolbar button { color: var(--accent); padding: .38rem .2rem; font-size: var(--size-label); }
+.batch-toolbar button:hover, .batch-item-heading a:hover { text-decoration: underline; }
+.batch-list { display: grid; gap: .72rem; max-height: min(49dvh,30rem); overflow-y: auto; overscroll-behavior: contain; }
+.batch-list:empty { display: none; }
+.batch-item { border-radius: .95rem; padding: 1.05rem 1.15rem; background: var(--surface-2); border: 1px solid transparent; }
+.batch-item:has(input:checked) { background: #f1f7ff; border-color: #c9e1ff; }
+.batch-item-heading label { display: flex; align-items: center; gap: .65rem; font-weight: 600; flex: 1; cursor: pointer; }
+.batch-item-heading :is(a,small) { display: inline-flex; align-items: center; gap: .3rem; font-size: var(--size-label); }
+.batch-item-heading small { color: var(--success); }
+.batch-item p { margin: .55rem 0 0 1.65rem; white-space: pre-line; }
+.formal-review { width: min(95vw,54rem); }
+.formal-review::backdrop { background: rgb(16 26 45 / 34%); }
+.formal-review header button { flex: none; color: var(--accent); }
+.formal-review img { display: block; width: 100%; border: 1px solid var(--line); }
+.formal-review footer { position: sticky; bottom: calc(-1 * var(--inset)); background: var(--surface); padding-bottom: 1.25rem; }
+@media (max-width:640px) {
+  .workspace-modal-backdrop { padding: .55rem; }
+  .workspace-modal, .formal-review { --inset: 1rem; border-radius: 1.2rem; max-height: calc(100dvh - 1.1rem); }
+  :is(.workspace-modal,.formal-review) > header { padding: 1rem 0 .85rem; align-items: baseline; }
+  .workspace-modal > header button { width: 2.5rem; height: 2.5rem; }
+  .workspace-modal > header h2 { font-size: 1.14rem; }
+  .job-form-row { grid-template-columns: 1fr; }
+  .import-form-footer, .batch-footer, .formal-review footer { flex-direction: column; gap: .7rem; align-items: stretch; padding-top: .95rem; }
+  .batch-toolbar { gap: .37rem; }
+  .batch-toolbar strong { font-size: var(--size-body); }
+  .batch-item { padding: .86rem; }
+  .batch-item-heading { align-items: flex-start; flex-wrap: wrap; gap: .5rem; }
+  .batch-item-heading label { min-width: min(12rem,100%); align-items: flex-start; }
+  .batch-item-heading input { margin-top: .2rem; }
+  .batch-item p { margin-left: 0; font-size: var(--size-label); }
+  .batch-item-heading small { margin-left: 1.65rem; }
+  .batch-item-heading a { margin-left: 1.65rem; }
+  .batch-list { max-height: 44dvh; }
+  :is(.workspace-modal,.settings-panel) :is(input,select,textarea) { font-size: 1rem; }
+}
+@media (max-height:600px) {
+  .batch-list { max-height: none; }
+  .workspace-modal > header { position: static; }
+}
+@media (prefers-reduced-transparency:reduce) {
+  .workspace-modal-backdrop { backdrop-filter: none; }
+}

@@ -1,0 +1,59 @@
+.resume-card, .resume-editor { min-height: 100%; min-width: 0; }
+.resume-editor-toolbar, .document-name, .document-name > span, .editor-actions, .editor-actions a { display: flex; align-items: center; }
+.resume-editor-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  justify-content: space-between;
+  min-height: 3.6rem;
+  gap: .7rem;
+  padding: .45rem clamp(.8rem,1.55vw,1.65rem);
+  color: var(--ink-soft);
+  background: linear-gradient(var(--paper-bed),transparent), rgb(237 240 245 / 85%);
+  backdrop-filter: var(--blur);
+}
+.document-name { gap: .5rem; min-width: 0; color: var(--ink-soft); }
+.document-name h2 { font-size: var(--size-body); font-weight: 600; white-space: nowrap; }
+.document-name > span { font-size: var(--size-small); color: var(--muted); gap: .35rem; }
+.document-name > span::before { content: ''; height: .8rem; width: 1px; background: var(--line); margin-inline-end: .15rem; }
+.editor-actions { flex: none; gap: .1rem; }
+.editor-actions :is(button,a) {
+  font-size: var(--size-label);
+  color: var(--ink-soft);
+  border-radius: .48rem;
+  padding: .4rem .55rem;
+  min-height: 2rem;
+  gap: .35rem;
+}
+.editor-actions :is(button,a):is(:hover,:focus-visible), .editor-actions button[aria-pressed=true] { background: var(--hover); color: var(--accent); }
+.resume-editor-area { min-width: 0; padding: .25rem clamp(1rem,1.75vw,2.25rem) 2.4rem; }
+.resume-editor-paper {
+  width: 100%;
+  max-width: 794px;
+  margin: auto;
+  position: relative;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px rgb(25 43 77 / 5%), 0 2px 5px rgb(25 43 77 / 6%), 0 12px 26px rgb(25 43 77 / 7%);
+}
+.resume-editor iframe { position: absolute; inset: 0; border: 0; background: var(--surface); }
+.resume-editor.expanded { position: fixed; inset: 0; z-index: 45; overflow: auto; background: var(--paper-bed); overscroll-behavior: contain; }
+.resume-editor.expanded .resume-editor-toolbar { padding-inline: max(1rem, calc((100% - 794px)/2)); }
+.resume-fields { max-width: 46rem; margin: auto; display: grid; gap: .55rem; }
+.resume-fields textarea { background: var(--surface); }
+.editor-error { padding: .7rem 1rem; color: var(--danger); background: var(--danger-bg); }
+@media (max-width:940px) {
+  .document-name > span { font-size: .75rem; }
+  .editor-actions span { display: none; }
+}
+@media (max-width:640px) {
+  .resume-editor-area { padding-inline: .7rem; }
+  .resume-editor-toolbar { min-height: 3.25rem; padding-block: .25rem; }
+  .document-name { gap: .3rem; }
+  .document-name h2 { font-size: var(--size-label); }
+  .editor-actions :is(button,a) { min-width: 2.4rem; min-height: 2.5rem; }
+  .resume-editor.expanded .resume-editor-area { overflow-x: auto; }
+  .resume-editor.expanded .resume-editor-paper { width: 794px; margin-inline: 0; }
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+  .resume-editor-toolbar { background: var(--paper-bed); }
+}

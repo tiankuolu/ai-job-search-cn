@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Cable, Cpu, Globe, LoaderCircle, Plus, RefreshCw } from 'lucide-react';
 import { api } from '../types';
 import { useLanguage, type Language } from '../language';
-import '../styles/settings.css';
 
 type Provider = { id: string; label: string; base_url: string };
 type CustomApi = { id: string; name: string; base_url: string; model: string; reasoning_effort: string; has_api_key: boolean };

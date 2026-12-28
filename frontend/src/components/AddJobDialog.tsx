@@ -126,7 +126,12 @@ export default function AddJobDialog({ onClose, onSaved, onApplyStarted }: { onC
         {mode !== 'url' && <label>招聘链接（选填）<input type="url" disabled={busy} value={url} onChange={event => setUrl(event.target.value)} placeholder="https://" /></label>}
         <label>JD 正文<textarea required maxLength={100000} rows={10} disabled={busy} value={description} onChange={event => setDescription(event.target.value)} placeholder={mode === 'file' ? '文件解析后显示在这里，可以直接修改识别结果。' : '粘贴完整的岗位职责、任职要求和其他招聘信息。'} /></label>
         {extraction && (Object.keys(sectionLabels) as (keyof typeof sectionLabels)[]).map(key => <label key={key}>{sectionLabels[key]}<textarea aria-label={sectionLabels[key]} maxLength={100000} rows={4} disabled={busy} value={sections[key]} onChange={event => setSections(current => ({ ...current, [key]: event.target.value }))} placeholder="原文未提供时留空" /></label>)}
-        <div className="import-form-footer"><span>{mode === 'url' ? 'BOSS 岗位先保存原文，再在后台拆解字段。' : mode === 'file' ? '解析到岗位名称和 JD 正文后，自动保存并开始分析。' : '保存后进入左侧岗位列表。'}</span><button className="workspace-primary" type="submit" disabled={busy || !title.trim() || !description.trim()}>{busy ? <LoaderCircle className="spin" size={16} /> : <ArrowRight size={16} />}{extraction ? '保存并分析' : '保存岗位'}</button></div>
+        <footer className="import-form-footer">
+          <span>{mode === 'url' ? 'BOSS 岗位先保存原文，再在后台拆解字段。' : mode === 'file' ? '解析到岗位名称和 JD 正文后，自动保存并开始分析。' : '保存后进入岗位列表。'}</span>
+          <button className="workspace-primary" type="submit" disabled={busy || !title.trim() || !description.trim()}>
+            {busy ? <LoaderCircle className="spin" size={16}/> : <ArrowRight size={16}/>}{extraction ? '保存并分析' : '保存岗位'}
+          </button>
+        </footer>
         {error && <p className="modal-error" role="alert">{error}</p>}
       </form>
     </section>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine } from 'lucide-react';
+import { ArrowDownToLine, Check, FileCheck2, LoaderCircle, RefreshCw } from 'lucide-react';
 import { api } from '../types';
 import { useLanguage } from '../language';
 
@@ -130,15 +130,31 @@ export default function ResumeScore({ packageId, revision, unsaved, description,
   }
 
   return <article className={onConfirmExport ? 'workspace-card ats-card export-review' : 'workspace-card ats-card'}>
-    <div className="card-heading"><h2>{t('ATS 评分', 'ATS score')}</h2><strong>{score ? score.overall_score + ' / 100' : '—'}</strong></div>
+    <div className="score-overview">
+      <div className="score-gauge" aria-label={t('ATS 得分', 'ATS score')}>
+        <svg width="90" height="90" viewBox="0 0 90 90" aria-hidden="true">
+          <circle cx="45" cy="45" r="40" stroke="var(--track)" fill="none" strokeWidth="6"/>
+          <circle cx="45" cy="45" r="40" stroke="currentColor" pathLength="100" fill="none" strokeWidth="6"
+            strokeLinecap="round" strokeDasharray="100" strokeDashoffset={100 - (score?.overall_score ?? 0)} transform="rotate(-90 45 45)"/>
+        </svg>
+        <strong>{score?.overall_score ?? '—'}</strong><span>/ 100</span>
+      </div>
+      <div>
+        <h2>{t('ATS 评分', 'ATS score')}</h2>
+        {score && <p>{t('已匹配 ' + score.matched_keywords.length + ' 个关键词', score.matched_keywords.length + ' matched keywords')}</p>}
+        {!onConfirmExport && <button className="text-button" disabled={busy || unsaved} onClick={() => void recalculate()}>
+          <RefreshCw size={13} className={busy ? 'spin' : ''}/>{t('重新评分', 'Recalculate')}</button>}
+      </div>
+    </div>
     {onConfirmExport && <p>{t('关键词仅供参考，可以补充有依据的经历，也可以直接导出。', 'Keyword review is optional. Add relevant experience or export directly.')}</p>}
-    {!onConfirmExport && <button className="workspace-secondary" disabled={busy || unsaved} onClick={() => void recalculate()}>{t('重新评分', 'Recalculate')}</button>}
     {unsaved && <p>{t('请先保存修改。', 'Save your changes first.')}</p>}
     {!error && onConfirmExport && scoreRevision !== revision && <p role="status">{t('正在核对当前简历中的关键词…', 'Checking keywords in the current draft…')}</p>}
     {error && <p role="alert">{error}</p>}
     {score && <>
-      {!onConfirmExport && <dl>{Object.entries(score.sub_scores).map(([key, value]) =>
-        <div key={key}><dt>{labels[key] ? t(...labels[key]) : key}</dt><dd>{value ?? t('不适用', 'N/A')}</dd></div>)}</dl>}
+      {!onConfirmExport && <dl className="score-metrics">{Object.entries(score.sub_scores).map(([key, value]) =>
+        <div key={key}><dt>{labels[key] ? t(...labels[key]) : key}</dt>
+          <dd>{value !== null && <meter aria-hidden="true" min={0} max={100} value={value}/>}<span>{value ?? t('不适用', 'N/A')}</span></dd>
+        </div>)}</dl>}
       {score.matched_keywords.length > 0 && <details open={!onConfirmExport}><summary>{t('已命中', 'Matched')} · {score.matched_keywords.length}</summary>
         {keywords(score.matched_keywords.map(item => item.keyword))}</details>}
       {!!unmatched.length && <section className="keyword-review" aria-label={t('关键词确认', 'Keyword review')}>
@@ -188,8 +204,10 @@ export default function ResumeScore({ packageId, revision, unsaved, description,
         (score.injectable_keywords.includes(term) ? t('档案中有相关证据，可核对后补充。', 'Check the profile evidence before adding this term.') : t('简历正文尚未匹配。', 'This term has no match in the résumé.'))}</p>}
       {!onConfirmExport && score.recommendations.length > 0 && <details><summary>{t('编辑建议', 'Editing suggestions')}</summary><ul>{score.recommendations.map(tip => <li key={tip}>{tip}</li>)}</ul></details>}
     </>}
-    <h3>{t('JD 原文', 'Job description')}</h3>
-    <pre className="workbench-jd">{splitTerm(description, term).map((part, index) => index % 2 ? <mark key={index}>{part}</mark> : part)}</pre>
+    <details className="score-reference" open={!!term}>
+      <summary>{t('JD 原文', 'Job description')}</summary>
+      <pre className="workbench-jd">{splitTerm(description, term).map((part, index) => index % 2 ? <mark key={index}>{part}</mark> : part)}</pre>
+    </details>
     {onConfirmExport && <footer className="export-review-footer">
       <p role="status">{scoreRevision === revision && (remaining
         ? t(`${remaining} 个关键词尚未选择，可直接导出。`, `${remaining} keywords unreviewed. You can still export.`)
@@ -238,16 +256,20 @@ export function PdfCheck({ packageId, pending }: { packageId: string; pending: b
     catch (reason) { setError((reason as Error).message); }
     finally { setBusy(false); }
   }
-  return <article className="workspace-card workbench-side-card">
+  return <article className="workspace-card workbench-side-card pdf-check">
     <h2>{t('PDF 可读性', 'PDF readability')}</h2>
-    <button className="workspace-secondary" onClick={() => void check()} disabled={pending || busy}>{t('检查已导出的 PDF', 'Check exported PDF')}</button>
+    {!report && !pending && <p>{t('检查文字能否提取，并核对联系方式和章节顺序。', 'Check text extraction, contact information and reading order.')}</p>}
+    <button className="workspace-secondary" onClick={() => void check()} disabled={pending || busy}>{busy ? <LoaderCircle className="spin" size={16}/> : <FileCheck2 size={16}/>}{t('检查已导出的 PDF', 'Check exported PDF')}</button>
     {pending && <p>{t('确认并导出当前简历后再检查。', 'Confirm and export the current résumé first.')}</p>}
     {error && <p role="alert">{error}</p>}
     {!pending && report && <>
-      <p>{t('页数', 'Pages')}: {report.pages} · {t('提取字符数', 'Extracted characters')}: {report.characters}</p>
-      <p>{t('联系方式', 'Contact details')}: {report.has_email ? t('邮箱', 'Email') : '—'} · {report.has_phone ? t('电话', 'Phone') : '—'}</p>
-      <p>{t('章节读取顺序', 'Section reading order')}: {report.section_order ? t('一致', 'Matched') : t('请复核', 'Needs review')}</p>
-      <ul>{report.headings.map(item => <li key={item.label}>{item.found ? '✓' : '—'} {item.label}</li>)}</ul>
+      <dl>
+        <div><dt>{t('页数', 'Pages')}</dt><dd>{report.pages}</dd></div>
+        <div><dt>{t('提取字符数', 'Extracted characters')}</dt><dd>{report.characters.toLocaleString()}</dd></div>
+        <div><dt>{t('联系方式', 'Contact details')}</dt><dd>{[report.has_email && t('邮箱', 'Email'), report.has_phone && t('电话', 'Phone')].filter(Boolean).join(' · ') || '—'}</dd></div>
+        <div><dt>{t('章节读取顺序', 'Reading order')}</dt><dd>{report.section_order ? t('一致', 'Matched') : t('请复核', 'Needs review')}</dd></div>
+      </dl>
+      <ul>{report.headings.map(item => <li key={item.label}>{item.found ? <Check size={15} aria-label={t('已识别', 'Found')}/> : '—'} {item.label}</li>)}</ul>
       <details><summary>{t('查看提取正文', 'View extracted text')}</summary><pre className="workbench-jd">{report.text}</pre></details>
     </>}
   </article>;
