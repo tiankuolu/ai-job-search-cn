@@ -1,43 +1,59 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, ArrowRight, BriefcaseBusiness, Check, CheckCheck, ChevronRight, CircleAlert, ExternalLink, FileText, LoaderCircle, MapPin, Search, Settings2, Sparkles, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, BriefcaseBusiness, Check, CheckCheck, ChevronRight, CircleAlert, ExternalLink, FileText, LoaderCircle, MapPin, Search, Settings2, Sparkles, X } from 'lucide-react';
 import { api, dateTime } from '../types';
 import '../styles/delivery.css';
 import AddJobDialog from './AddJobDialog';
 import ResumeEditor, { type ResumeEditorHandle } from './ResumeEditor';
 import WebsiteProjectsCard, { type WebsiteProjectText } from './WebsiteProjectsCard';
 import SupplementCards from './SupplementCards';
+import ResumeScore, { VersionChanges, PdfCheck, type KeywordReview } from './ResumeScore';
+import { useLanguage } from '../language';
 
 type Platform = 'boss' | 'liepin' | 'nowcoder' | 'shixiseng';
 const platformNames: Record<Platform, string> = { boss: 'BOSS直聘', liepin: '猎聘', nowcoder: '牛客', shixiseng: '实习僧' };
-type Job = { id: string; platform?: Platform | 'manual'; origin?: string; title: string; company: string; url: string; city: string; description: string; match: { eligible: boolean; status?: string; reason: string; evidence: string } };
-type Package = { id: string; job_id: string; platform?: Platform; company: string; title: string; status: string; greeting: string; created_at: string; sent_at?: string; attempted_at?: string; html?: string; resume_dirty?: boolean; editor_revision?: number; exported_revision?: number; website_projects?: WebsiteProjectText[]; website_projects_revision?: number };
-type Task = { id: string; action: string; status: string; progress: string; error: string | null; created_at: string; job_ids?: string[]; package_ids?: string[]; current_job_id?: string; platform?: Platform };
-type Snapshot = { configured: boolean; jobs: Job[]; packages: Package[]; tasks: Task[] };
-const steps = ['岗位分析', '编写简历', '确认材料', '提交申请', '查看结果'];
+const jdSections = [
+  ['responsibilities', '岗位职责', 'Responsibilities'],
+  ['requirements', '任职要求', 'Requirements'],
+  ['bonus', '加分项', 'Preferred qualifications'],
+  ['details', '其他详情', 'Other details'],
+] as const;
+type Job = { id: string; platform?: Platform | 'manual'; origin?: string; title: string; company: string; url: string; city: string; description: string; manual_sent_at?: string; structure_pending?: boolean; fields?: Partial<Record<typeof jdSections[number][0], string>> | null; match: { eligible: boolean; status?: string; reason: string; evidence: string; requirements?: { requirement: string; kind: string; fact_ids: string[] }[] } };
+type Package = { pdf_sha256?: string; image_sha256?: string; receipt?: {pdf_sent?: boolean; image_sent?: boolean}; delivery_original?: {image?: string}; pdf_approval?: {revision: number; sha: string}; id: string; job_id: string; platform?: Platform; company: string; title: string; status: string; greeting: string; created_at: string; sent_at?: string; attempted_at?: string; html?: string; preview_only?: boolean; resume_dirty?: boolean; editor_revision?: number; exported_revision?: number; website_projects?: WebsiteProjectText[]; website_projects_revision?: number; keyword_reviews?: Record<string, KeywordReview> };
+type FavoritesResult = { imported: string[]; skipped: number; pages_scanned: number; failures: { page: number; message: string }[] };
+type BatchReport = { remaining: number; items: {id: string; status: string; error?: string}[] };
+type Task = { id: string; action: string; status: string; progress: string; error: string | null; created_at: string; job_ids?: string[]; package_ids?: string[]; current_job_id?: string; platform?: Platform; result?: BatchReport | FavoritesResult | AttachmentReport | null };
+type AttachmentReport = { scanned: number; items: { contact: string; title: string; filename?: string; message: string }[] };
+type Snapshot = { attachment_monitor?: boolean; configured: boolean; jobs: Job[]; packages: Package[]; tasks: Task[] };
+type Panel = 'jd' | 'ats' | 'pdf' | 'materials' | 'versions' | 'application';
 const activeTask = (task: Task) => ['running', 'queued'].includes(task.status);
 const packageUrl = (pack: Package, kind: string) => `/api/delivery/packages/${pack.id}/${kind}`;
 const sourceName = (job: Job) => job.platform === 'manual' ? '手动导入' : platformNames[job.platform || 'boss'];
-const jobState = (job: Job, pack?: Package) => job.match.status === 'pending' ? '待分析' : stateLabel(pack);
+const jobState = (job: Job, pack: Package | undefined, hasReceipt: boolean) =>
+  job.manual_sent_at || hasReceipt ? '已投递' : job.match.status === 'pending' ? '待分析' : stateLabel(pack);
 
 function stateLabel(pack?: Package) {
   if (!pack) return '待准备材料';
+  if (pack.status === 'ready' && !pack.resume_dirty) return '可投递';
   return ({ ready: '待确认', sent: '已投递', needs_verification: '待核实', sending: '正在投递' } as Record<string, string>)[pack.status] || '待确认';
 }
 
-export default function DeliveryPage() {
+export default function DeliveryPage({ onSettings }: { onSettings: () => void }) {
+  const t = useLanguage();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [selectedId, setSelectedId] = useState(() => localStorage.getItem('job-workspace-selected') || '');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('全部岗位');
   const [companyFilter, setCompanyFilter] = useState('all');
-  const [step, setStep] = useState(0);
-  const [modal, setModal] = useState<'search' | 'settings' | 'jd' | 'revision' | 'regenerate' | null>(null);
+  const [panel, setPanel] = useState<Panel>('jd');
+  const [modal, setModal] = useState<'batch' | 'search' | 'attachments' | 'favorites' | 'settings' | 'jd' | 'revision' | 'regenerate' | 'keyword-review' | null>(null);
   const [versionId, setVersionId] = useState('');
   const [addingJob, setAddingJob] = useState(false);
+  const [bossApplyTaskId, setBossApplyTaskId] = useState('');
   const [deletingJob, setDeletingJob] = useState(false);
   const [platform, setPlatform] = useState<Platform>('boss');
   const [keywords, setKeywords] = useState('Agent 应用开发,科研 Agent,Python 后端');
   const [limit, setLimit] = useState(10);
+  const [favoritePages, setFavoritePages] = useState(2);
   const [prepare, setPrepare] = useState(false);
   const [includeWebsiteProjects, setIncludeWebsiteProjects] = useState(false);
   const [includeEnglishResume, setIncludeEnglishResume] = useState(false);
@@ -45,6 +61,7 @@ export default function DeliveryPage() {
   const [connection, setConnection] = useState<Partial<Record<Platform, { loggedIn: boolean; canSubmit: boolean; message: string }>>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [batch, setBatch] = useState<Record<string, {pdf: string; image: string; greeting: string; url: string}>>({});
   const [greeting, setGreeting] = useState('');
   const [revision, setRevision] = useState('');
   const [notice, setNotice] = useState('');
@@ -52,6 +69,7 @@ export default function DeliveryPage() {
   const selectedButton = useRef<HTMLButtonElement>(null);
   const resumeEditor = useRef<ResumeEditorHandle>(null);
   const [editorReady, setEditorReady] = useState(false);
+  const [editorReload, setEditorReload] = useState(0);
   const [editorUnsaved, setEditorUnsaved] = useState(false);
   const [exportRequest, setExportRequest] = useState<{ taskId: string; packageId: string; continueAfter: boolean; downloadPng: boolean } | null>(null);
 
@@ -79,6 +97,8 @@ export default function DeliveryPage() {
   const jobs = snapshot?.jobs || [];
   const job = jobs.find(item => item.id === selectedId) || jobs[0];
   const packages = snapshot?.packages || [];
+  const sentJobIds = new Set(packages.filter(item => item.status === 'sent').map(item => item.job_id));
+  const hasReceipt = !!job && sentJobIds.has(job.id);
   const packageFor = (id: string) => packages.find(pack => pack.job_id === id);
   const pack = job ? packages.find(item => item.id === versionId && item.job_id === job.id) || packageFor(job.id) : undefined;
   const versions = job ? packages.filter(item => item.job_id === job.id) : [];
@@ -87,20 +107,31 @@ export default function DeliveryPage() {
   const relevant = (task: Task, id: string) => task.current_job_id === id || task.job_ids?.includes(id) || task.package_ids?.some(key => packages.some(item => item.id === key && item.job_id === id)) || false;
   const isJobWorking = (id: string) => activeTasks.some(task => relevant(task, id));
   const jobActive = job ? activeTasks.find(task => relevant(task, job.id)) : undefined;
+  const structureTask = job && snapshot?.tasks.find(task => task.action === 'structure-jd' && relevant(task, job.id));
   const jobTask = job && snapshot?.tasks.find(task => relevant(task, job.id));
   const failure = jobTask && ['failed', 'interrupted'].includes(jobTask.status) ? jobTask : undefined;
   const latestTask = snapshot?.tasks[0];
-  const disabled = !!jobActive || submitting || !snapshot?.configured;
-  const browserBusy = activeTasks.some(task => ['search', 'deliver', 'login', 'verify'].includes(task.action));
+  const bossApplyTask = snapshot?.tasks.find(task => task.id === bossApplyTaskId);
+  const attachmentTask = snapshot?.tasks.find(task => task.action === 'boss-attachments');
+  const report = attachmentTask?.result && 'scanned' in attachmentTask.result ? attachmentTask.result : undefined;
+  const favoritesTask = snapshot?.tasks.find(task => task.action === 'boss-favorites');
+  const favoritesResult = favoritesTask?.result && 'pages_scanned' in favoritesTask.result ? favoritesTask.result : undefined;
+  const favoritesSummary = favoritesResult && t(
+    `已读 ${favoritesResult.pages_scanned} 页，新增 ${favoritesResult.imported.length} 个，跳过重复 ${favoritesResult.skipped} 个，读取异常 ${favoritesResult.failures.length} 项。`,
+    `Read ${favoritesResult.pages_scanned} pages, imported ${favoritesResult.imported.length}, skipped ${favoritesResult.skipped} duplicates, and found ${favoritesResult.failures.length} issues.`);
+  const disabled = !!jobActive || submitting;
+  const browserBusy = activeTasks.some(task => ['search', 'deliver', 'login', 'verify', 'boss-favorites', 'boss-apply', 'boss-attachments'].includes(task.action));
   const browserDisabled = browserBusy || submitting || !snapshot?.configured;
   const jobPlatform: Platform = job?.platform && job.platform !== 'manual' ? job.platform : 'boss';
-  const canDeliver = !!job?.url && job.platform !== 'manual';
+  const shixiseng = /^https:\/\/(?:www\.)?shixiseng\.com\/intern\/inn_[\w-]+\/?(?:[?#]|$)/i.test(job?.url || '');
+  const canDeliver = !shixiseng && !!job?.url && job.platform !== 'manual';
+  const sxsLatest = job && packageFor(job.id);
+  const sxsPending = job && packages.find(p => p.job_id === job.id && p.status === 'needs_verification');
   const needsAnalysis = job?.match.status === 'pending';
   const jobConnection = connection[jobPlatform];
-  const reached = pack?.status === 'sent' || pack?.status === 'needs_verification' ? 4 : pack ? 3 : jobActive && jobActive.action !== 'analyze' ? 1 : 0;
   const companies = [...new Set(jobs.map(item => item.company.trim()))].sort((left, right) => left.localeCompare(right, 'zh-CN'));
-  const filtered = jobs.filter(item => (companyFilter === 'all' || `company:${item.company.trim()}` === companyFilter) && `${item.title} ${item.company}`.toLowerCase().includes(query.toLowerCase()) && (filter === '全部岗位' || (filter === '正在处理' ? isJobWorking(item.id) : jobState(item, packageFor(item.id)) === filter)));
-  const sentCount = jobs.filter(item => packages.some(value => value.job_id === item.id && value.status === 'sent')).length;
+  const filtered = jobs.filter(item => (companyFilter === 'all' || `company:${item.company.trim()}` === companyFilter) && `${item.title} ${item.company}`.toLowerCase().includes(query.toLowerCase()) && (filter === '全部岗位' || (filter === '正在处理' ? isJobWorking(item.id) : jobState(item, packageFor(item.id), sentJobIds.has(item.id)) === filter)));
+  const sentCount = jobs.filter(item => item.manual_sent_at || sentJobIds.has(item.id)).length;
 
   useEffect(() => {
     if (snapshot && companyFilter !== 'all' && !snapshot.jobs.some(item => `company:${item.company.trim()}` === companyFilter)) setCompanyFilter('all');
@@ -112,22 +143,27 @@ export default function DeliveryPage() {
     setVersionId('');
     setPlatform(job.platform && job.platform !== 'manual' ? job.platform : 'boss');
     localStorage.setItem('job-workspace-selected', job.id);
-    const saved = localStorage.getItem(`job-workspace-step-${job.id}`);
-    setStep(saved === null ? (pack ? (pack.status === 'ready' ? 2 : 4) : 0) : Math.min(Number(saved), reached));
+    setPanel('jd');
     setNotice(''); setError(null);
     selectedButton.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [job?.id]);
 
   useEffect(() => { setGreeting(pack?.greeting || ''); }, [pack?.id, pack?.greeting]);
   useEffect(() => {
+    if (!bossApplyTask) return;
+    if (bossApplyTask.current_job_id) setSelectedId(bossApplyTask.current_job_id);
+    if (!activeTask(bossApplyTask)) setBossApplyTaskId('');
+  }, [bossApplyTask?.current_job_id, bossApplyTask?.status]);
+  useEffect(() => {
     if (modal === 'search' || modal === 'settings') void checkConnection(platform);
+    if (modal === 'favorites' || modal === 'attachments') void checkConnection('boss');
   }, [modal, platform]);
   useEffect(() => { setEditorReady(false); setEditorUnsaved(false); }, [pack?.id]);
   useEffect(() => {
     if (!exportRequest) return;
     const task = snapshot?.tasks.find(item => item.id === exportRequest.taskId);
     if (!task || activeTask(task)) return;
-    if (task.status === 'completed' && exportRequest.continueAfter && pack?.id === exportRequest.packageId) selectStep(3);
+    if (task.status === 'completed' && exportRequest.continueAfter && pack?.id === exportRequest.packageId) setPanel('application');
     if (task.status === 'completed' && exportRequest.downloadPng) {
       const link = document.createElement('a');
       link.href = `/api/delivery/packages/${exportRequest.packageId}/image`;
@@ -141,19 +177,22 @@ export default function DeliveryPage() {
   const previousPackage = useRef(pack?.id);
   const previousJob = useRef(job?.id);
   useEffect(() => {
-    if (pack && previousJob.current === job?.id && previousPackage.current !== pack.id && !versionId) selectStep(pack.status === 'ready' ? 2 : 4);
+    if (pack && previousJob.current === job?.id && previousPackage.current !== pack.id && !versionId) setPanel(pack.status === 'ready' ? 'ats' : 'application');
     previousJob.current = job?.id;
     previousPackage.current = pack?.id;
   }, [job?.id, pack?.id, versionId]);
   const previousStatus = useRef({ job: job?.id, status: pack?.status });
   useEffect(() => {
-    if (!versionId && previousStatus.current.job === job?.id && previousStatus.current.status !== pack?.status && (pack?.status === 'sent' || pack?.status === 'needs_verification')) selectStep(4);
+    if (!versionId && previousStatus.current.job === job?.id && previousStatus.current.status !== pack?.status && (pack?.status === 'sent' || pack?.status === 'needs_verification')) setPanel('application');
     previousStatus.current = { job: job?.id, status: pack?.status };
   }, [job?.id, pack?.status]);
 
-  function selectStep(value: number) {
-    setStep(value);
-    if (job) localStorage.setItem(`job-workspace-step-${job.id}`, String(value));
+  async function openSettings() {
+    try {
+      if (editorUnsaved && resumeEditor.current) await resumeEditor.current.flush();
+      if (pack?.status === 'ready' && greeting !== pack.greeting && greeting.trim() && !await saveGreeting()) return;
+      onSettings();
+    } catch (reason) { setError((reason as Error).message); }
   }
 
   async function submit(action: string, body: unknown = {}) {
@@ -168,12 +207,21 @@ export default function DeliveryPage() {
       await api(`/delivery/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       if (action === 'prepare') setVersionId('');
       await refresh();
-      if (action.startsWith('login')) await checkConnection(platform);
-      else setModal(null);
-      if (action === 'prepare') selectStep(1);
+      if (action.startsWith('login')) await checkConnection(modal === 'favorites' || modal === 'attachments' ? 'boss' : platform);
+      else if (action !== 'imports/boss-favorites' && !action.startsWith('attachments')) setModal(null);
       return true;
     } catch (reason) { setError((reason as Error).message); return false; }
     finally { setSubmitting(false); }
+  }
+
+  async function onJobSaved(id: string, analyze: boolean) {
+    const state = await refresh();
+    setSelectedId(id); setFilter('全部岗位'); setCompanyFilter('all'); setQuery(''); setAddingJob(false);
+    if (analyze && state.jobs.find(item => item.id === id)?.match.status === 'pending' &&
+        !state.tasks.some(task => activeTask(task) && (task.current_job_id === id || task.job_ids?.includes(id) ||
+          task.package_ids?.some(key => state.packages.some(item => item.id === key && item.job_id === id))))) {
+      await submit('analyze', { job_ids: [id] });
+    }
   }
 
   async function checkConnection(target: Platform) {
@@ -194,7 +242,18 @@ export default function DeliveryPage() {
       await api(`/delivery/jobs/${job.id}`, { method: 'DELETE' });
       localStorage.removeItem(`job-workspace-step-${job.id}`);
       localStorage.removeItem('job-workspace-selected');
-      await refresh(); setSelectedId(''); setStep(0); setDeletingJob(false);
+      await refresh(); setSelectedId(''); setPanel('jd'); setDeletingJob(false);
+    } catch (reason) { setError((reason as Error).message); }
+    finally { setSubmitting(false); }
+  }
+
+  async function applyGreetingTemplate() {
+    if (!pack) return;
+    setSubmitting(true); setError(null);
+    try {
+      const template = await api<{ greeting: string }>(`/delivery/packages/${pack.id}/greeting/template`);
+      if (previousPackage.current !== pack.id) return;
+      setGreeting(template.greeting); setNotice('');
     } catch (reason) { setError((reason as Error).message); }
     finally { setSubmitting(false); }
   }
@@ -209,10 +268,48 @@ export default function DeliveryPage() {
     finally { setSubmitting(false); }
   }
 
+  async function openSxs() {
+    if (!job) return;
+    setSubmitting(true); setError(null);
+    try {
+      await api('/delivery/imports/url/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: job.url }) });
+      setNotice('请在打开的工作台浏览器中登录实习僧，确认在线简历姓名和邮箱后再投递。');
+    } catch (reason) { setError((reason as Error).message); }
+    finally { setSubmitting(false); }
+  }
+
+  const batchRows = filtered.flatMap(item => {
+    const current = packageFor(item.id);
+    if (!current || current.platform !== 'boss' || current.status !== 'ready' || !item.url ||
+        !current.greeting?.trim() || !current.image_sha256 || !current.pdf_sha256 ||
+        current.resume_dirty || current.preview_only || item.manual_sent_at || isJobWorking(item.id) ||
+        (current.editor_revision ?? 0) !== (current.exported_revision ?? 0) ||
+        packages.some(p => p.job_id === item.id && ['sent','needs_verification','sending'].includes(p.status)) ||
+        (current.id === pack?.id && (editorUnsaved || greeting !== current.greeting))) return [];
+    return [{current, approval: {pdf: current.pdf_approval?.sha || current.pdf_sha256,
+      image: current.image_sha256, greeting: current.greeting, url: item.url}}];
+  });
+  const batchIds = Object.keys(batch);
+  const batchReady = batchIds.length > 0 && batchIds.every(id => batchRows.some(row =>
+    row.current.id === id && JSON.stringify(row.approval) === JSON.stringify(batch[id])));
+  const lastBatch = snapshot?.tasks.find(task => task.action === 'deliver' && task.result && 'remaining' in task.result)?.result as BatchReport | undefined;
+
   async function send() {
     if (!pack) return;
     if (greeting !== pack.greeting && !await saveGreeting()) return;
     await submit('send', { package_ids: [pack.id] });
+  }
+
+  async function setManualDelivery(sent: boolean) {
+    if (!job) return;
+    setSubmitting(true); setError(null);
+    try {
+      await api(`/delivery/jobs/${job.id}/manual-delivery`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sent }),
+      });
+      await refresh();
+    } catch (reason) { setError((reason as Error).message); }
+    finally { setSubmitting(false); }
   }
 
   async function selectJob(id: string) {
@@ -222,11 +319,21 @@ export default function DeliveryPage() {
     } catch (reason) { setError((reason as Error).message); }
   }
 
-  async function navigateStep(value: number) {
+  const [review, setReview] = useState<{id: string; revision: number; image: string; sha: string; name: string} | null>(null);
+  async function formalPdf(current: Package, approval = '') {
+    setSubmitting(true); setError(null);
     try {
-      if (editorUnsaved && resumeEditor.current) await resumeEditor.current.flush();
-      selectStep(value);
-    } catch (reason) { setError((reason as Error).message); }
+      const revision = await resumeEditor.current!.flush();
+      if (approval && (review?.id !== current.id || review.revision !== revision)) throw new Error('简历已变化，请重新审核');
+      const result = await api<{image: string; sha: string; name: string}>(`/delivery/packages/${current.id}/formal-pdf?revision=${revision}&approve=${approval}`, {method: 'POST'});
+      if (!approval) setReview({ ...result, revision, id: current.id });
+      else {
+        setReview(null);
+        await refresh();
+        setNotice('正式 PDF 已审核，收到附件请求时可发送。');
+      }
+    } catch (reason) { setReview(null); setError((reason as Error).message); }
+    finally { setSubmitting(false); }
   }
 
   async function selectVersion(id: string) {
@@ -234,7 +341,7 @@ export default function DeliveryPage() {
       if (editorUnsaved && resumeEditor.current) await resumeEditor.current.flush();
       if (pack?.status === 'ready' && greeting !== pack.greeting && !await saveGreeting()) return;
       setVersionId(id);
-      selectStep(2);
+      setPanel('versions');
     } catch (reason) { setError((reason as Error).message); }
   }
 
@@ -243,17 +350,35 @@ export default function DeliveryPage() {
     setSubmitting(true); setError(null);
     try {
       const expectedRevision = await resumeEditor.current.flush();
-      if (greeting !== pack.greeting) await api(`/delivery/packages/${pack.id}/greeting`, {
+      if (pack.status === 'ready' && greeting !== pack.greeting) await api(`/delivery/packages/${pack.id}/greeting`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ greeting }) });
       const task = await api<Task>('/delivery/export', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ package_ids: [pack.id], expected_revision: expectedRevision }) });
       setExportRequest({ taskId: task.id, packageId: pack.id, continueAfter, downloadPng });
+      setModal(null);
       await refresh();
     } catch (reason) { setError((reason as Error).message); }
     finally { setSubmitting(false); }
   }
 
-  const progressText = jobActive?.progress || (pack?.status === 'sent' ? '申请已投递，记录已保存' : pack?.status === 'needs_verification' ? '发送结果待核实' : editorUnsaved ? '正在保存简历修改…' : pack?.resume_dirty ? '简历已保存，等待重新导出' : pack ? '材料已准备完成' : needsAnalysis ? 'JD 已保存，等待分析' : '岗位分析已完成');
+  async function applyKeywords(revision: number, placements: Record<string, string>) {
+    if (!pack || !resumeEditor.current) return;
+    const savedRevision = await resumeEditor.current.flush();
+    if (savedRevision !== revision) throw new Error(t('简历已发生修改，请核对最新预览后再应用关键词。', 'The draft changed. Review the latest version before applying keywords.'));
+    await api(`/delivery/packages/${pack.id}/keyword-placements`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision, placements }),
+    });
+    setEditorReady(false);
+    setEditorReload(value => value + 1);
+    setModal(null);
+    setPanel('ats');
+    await refresh().catch(reason => setError((reason as Error).message));
+  }
+
+  const progressText = jobActive?.progress || (hasReceipt || job?.manual_sent_at ? t('已投递', 'Submitted') :
+    pack?.status === 'needs_verification' ? t('发送结果待核实', 'Delivery needs verification') :
+    editorUnsaved ? t('正在保存简历修改…', 'Saving résumé…') : pack?.resume_dirty ? t('草稿已保存', 'Draft saved') :
+    pack ? t('材料已确认', 'Materials confirmed') : needsAnalysis ? t('JD 待分析', 'Job awaiting analysis') : t('岗位分析已完成', 'Job analysis complete'));
 
   async function generateWebsiteProjects() {
     if (!pack) return;
@@ -288,76 +413,243 @@ export default function DeliveryPage() {
     <a className="workspace-skip" href="#application-main">跳到申请内容</a>
     <aside className="job-sidebar" aria-label="岗位列表" inert={!!modal || addingJob || deletingJob}>
       <div className="workspace-brand"><span className="brand-icon"><BriefcaseBusiness size={20} /></span><div><strong>求职工作台</strong><span>每个机会，认真准备</span></div></div>
-      <div className="sidebar-create-actions"><button className="workspace-primary search-jobs" onClick={() => setModal('search')}><Search size={16} />搜索岗位</button><button className="workspace-secondary" onClick={() => setAddingJob(true)}>添加 JD</button></div>
-      <label className="job-search"><Search size={15} /><input aria-label="搜索公司或岗位" placeholder="搜索公司或岗位" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <div className="sidebar-create-actions"><button className="workspace-primary search-jobs" onClick={() => setModal('search')}><Search size={16} />{t('搜索岗位', 'Find jobs')}</button><button className="workspace-secondary" onClick={() => setAddingJob(true)}>{t('添加 JD', 'Add job')}</button><button className="workspace-secondary import-favorites" onClick={() => { setError(null); setModal('favorites'); }}>{t('导入 BOSS 收藏', 'Import BOSS favorites')}</button>
+        <button className="workspace-secondary import-favorites" onClick={() => { setError(null); setModal('attachments'); }}>
+          {t('BOSS 附件简历', 'BOSS attachments')}{snapshot?.attachment_monitor && t(' · 自动检查中', ' · On')}
+        </button>
+        <button className="workspace-secondary import-favorites" onClick={() => { setBatch({}); setModal('batch'); }}>BOSS 批量投递</button>
+      </div>
+      {favoritesTask && <p className="sidebar-empty" role="status">{favoritesSummary || favoritesTask.error || favoritesTask.progress}</p>}
+      <label className="job-search"><Search size={15} /><input aria-label="搜索公司或岗位" placeholder={t('搜索公司或岗位', 'Search companies or jobs')} value={query} onChange={event => setQuery(event.target.value)} /></label>
       <label className="job-company-filter"><span>公司</span><select aria-label="筛选岗位公司" value={companyFilter} onChange={event => setCompanyFilter(event.target.value)}><option value="all">全部公司</option>{companies.map(company => <option key={company} value={`company:${company}`}>{company || '公司未填写'}</option>)}</select></label>
-      <div className="job-list-heading"><span>我的岗位 <b>{jobs.length}</b></span><select aria-label="筛选岗位状态" value={filter} onChange={event => setFilter(event.target.value)}>{['全部岗位', '正在处理', '待分析', '待准备材料', '待确认', '已投递', '待核实'].map(value => <option key={value}>{value}</option>)}</select></div>
+      <div className="job-list-heading"><span>我的岗位 <b>{jobs.length}</b></span><select aria-label="筛选岗位状态" value={filter} onChange={event => setFilter(event.target.value)}>{['全部岗位', '正在处理', '待分析', '待准备材料', '待确认', '可投递', '已投递', '待核实'].map(value => <option key={value}>{value}</option>)}</select></div>
       <nav className="job-list">
         {!snapshot && <p className="sidebar-empty">正在读取岗位…</p>}
         {snapshot && !filtered.length && <p className="sidebar-empty">{jobs.length ? '没有符合搜索条件的岗位' : '搜索岗位后，申请进度会保存在这里。'}</p>}
         {filtered.map(item => {
           const value = packageFor(item.id);
           const working = isJobWorking(item.id);
+          const status = jobState(item, value, sentJobIds.has(item.id));
           return <button key={item.id} ref={job?.id === item.id ? selectedButton : undefined} className={`job-list-item ${job?.id === item.id ? 'selected' : ''}`} aria-current={job?.id === item.id ? 'page' : undefined} onClick={() => void selectJob(item.id)}>
             <span className="job-title"><strong>{item.title}</strong>{working && <LoaderCircle className="spin job-spinner" size={15} aria-label="正在处理该岗位" />}</span><span className="job-company">{item.company}</span>
-            <span className="job-item-bottom"><span className={`job-status ${value?.status || ''}`}><i />{working ? '正在处理' : item.match.status === 'pending' ? '待分析' : stateLabel(value)}</span><span>{sourceName(item)}</span></span>
+            <span className="job-item-bottom"><span className={`job-status ${status === '已投递' ? 'sent' : value?.status || ''}`}><i />{working && status !== '已投递' ? '正在处理' : status}</span><span>{sourceName(item)}</span></span>
           </button>;
         })}
       </nav>
-      {job && <button className="workspace-secondary" disabled={!!jobActive || submitting} onClick={() => { setError(null); setDeletingJob(true); }}>删除当前岗位</button>}
-      <div className="sidebar-footer"><span><CheckCheck size={15} />已投递 {sentCount} 个岗位</span><button onClick={() => setModal('settings')}><Settings2 size={17} />设置</button></div>
+      {job && <button className="workspace-secondary" disabled={!!jobActive || submitting} onClick={() => { setError(null); setDeletingJob(true); }}>{t('删除当前岗位', 'Delete selected job')}</button>}
+      <div className="sidebar-footer"><span><CheckCheck size={15} />已投递 {sentCount} 个岗位</span><button onClick={() => void openSettings()}><Settings2 size={17} />{t('设置', 'Settings')}</button></div>
     </aside>
     <main className="application-main" id="application-main" inert={!!modal || addingJob}>
-      <header className="workspace-topbar"><span>我的申请 <ChevronRight size={14} /><span>{job?.company || '求职工作台'}</span></span><div className="workspace-topbar-actions"><button disabled={!job || disabled} onClick={() => { setRevision(''); setModal('regenerate'); }}><Sparkles size={15} />重新生成简历</button><button onClick={() => setModal('settings')}><Settings2 size={15} />平台与设置</button></div></header>
+      <header className="workspace-topbar">
+        <span>{t('工作台', 'Workbench')} <ChevronRight size={14} /><span>{job?.company || t('岗位', 'Jobs')}</span></span>
+        <div className="workspace-topbar-actions">
+          {snapshot && !snapshot.configured && <span className="local-workspace" title="搜索和 BOSS 投递需另行配置招聘服务，手动添加 JD 和制作简历可独立使用。">
+            {t('本地工作台 · 未连接招聘服务', 'Local workspace · No recruiting service')}
+          </span>}
+          <button onClick={() => setModal('settings')}><BriefcaseBusiness size={15} />{t('招聘平台', 'Job platforms')}</button>
+          <button onClick={() => void openSettings()}><Settings2 size={15} />{t('设置', 'Settings')}</button>
+        </div>
+      </header>
       {error && <div className="workspace-alert" role="alert"><CircleAlert size={17} /><span>{error}</span><button aria-label="关闭错误提示" onClick={() => setError(null)}><X size={16} /></button></div>}
-      {!snapshot?.configured && snapshot && <div className="workspace-alert">搜索与投递服务尚未配置，请使用 start-integrated.ps1 启动。</div>}
+      {bossApplyTask && activeTask(bossApplyTask) && !bossApplyTask.current_job_id &&
+        <div className="workspace-progress working" role="status"><LoaderCircle className="spin" size={16} />{bossApplyTask.progress}</div>}
       {job ? <>
-        <section className="application-heading"><div className="heading-caption">正在准备的机会</div><h1>{job.title}</h1><div className="job-meta"><span className="company-avatar">{job.company.slice(0, 1)}</span><strong>{job.company}</strong><span className="meta-divider" /><span><MapPin size={14} />{job.city || '地点未填写'}</span><span className="platform-badge">{sourceName(job)}</span><button onClick={() => setModal('jd')}>查看完整 JD<ExternalLink size={13} /></button></div></section>
-        <nav className="application-steps" aria-label="申请流程">{steps.map((label, index) => <button key={label} className={`${step === index ? 'current' : ''} ${index < reached ? 'complete' : ''}`} disabled={index > reached} aria-current={step === index ? 'step' : undefined} onClick={() => void navigateStep(index)}><span className="step-number">{index < reached && step !== index ? <Check size={15} /> : String(index + 1).padStart(2, '0')}</span><span>{label}</span></button>)}</nav>
+        <section className="application-heading workbench-job-heading">
+          <div>
+            <h1>{job.title}</h1>
+            <div className="job-meta"><strong>{job.company}</strong><span><MapPin size={14} />{job.city || t('地点未填写', 'Location unavailable')}</span><span className="platform-badge">{sourceName(job)}</span></div>
+          </div>
+          <div className="job-heading-actions">
+            {pack && ['sent','needs_verification'].includes(pack.status) && (pack.resume_dirty || editorUnsaved) &&
+              <button className="workspace-primary" disabled={disabled || !editorReady} onClick={() => void exportMaterials(false)}>重新导出 PDF</button>}
+            {pack && job.platform === 'boss' && pack.id === versions[0]?.id && !pack.resume_dirty && !editorUnsaved &&
+              <button className="workspace-secondary" disabled={disabled || !editorReady} onClick={() => void formalPdf(pack)}>{pack.pdf_approval ? '正式 PDF 已审核' : '审核正式 PDF'}</button>}
+            {review && pack && review.id === pack.id && <dialog className="formal-review" ref={el => { if (el && !el.open) el.showModal(); }} onCancel={() => setReview(null)}>
+              <header><strong>{pack.company} · {review.name}</strong><button disabled={submitting} onClick={() => setReview(null)}>返回修改</button></header>
+              <img alt="待发送的正式 PDF 第 1 页" src={'data:image/png;base64,' + review.image} />
+              <footer>确认后仅在 BOSS 索要附件时允许发送此版本。修改后需重新审核。
+                <button className="workspace-primary" disabled={disabled || editorUnsaved} onClick={() => void formalPdf(pack, review.sha)}>确认可发送此 PDF</button></footer>
+            </dialog>}
+            {pack?.status === 'ready' && <button className="workspace-secondary" disabled={disabled} onClick={() => { setRevision(''); setModal('revision'); }}><Sparkles size={15} />{t('定向修改', 'Request changes')}</button>}
+            {pack && <button className="workspace-secondary" disabled={disabled} onClick={() => { setRevision(''); setModal('regenerate'); }}>{t('重新生成', 'Regenerate')}</button>}
+            {!pack && <button className="workspace-primary" disabled={disabled} onClick={() => void submit('prepare', { job_ids: [job.id] })}>{t('生成定制简历', 'Generate résumé')}<ArrowRight size={15} /></button>}
+            {pack?.status === 'ready' && (pack.resume_dirty || editorUnsaved) &&
+              <button className="workspace-primary" disabled={disabled || !editorReady || !greeting.trim()} onClick={() => { setError(null); setModal('keyword-review'); }}>{t('确认并导出', 'Confirm and export')}<ArrowDownToLine size={15} /></button>}
+            {pack && !pack.resume_dirty && !editorUnsaved && <a className="workspace-primary" href={packageUrl(pack, 'pdf')} download><ArrowDownToLine size={15} />{t('下载 PDF', 'Download PDF')}</a>}
+          </div>
+        </section>
         <div className={`workspace-progress ${jobActive ? 'working' : ''}`} role="status" aria-live="polite">{jobActive ? <LoaderCircle className="spin" size={16} /> : <Check size={16} />}<span className="progress-copy" key={progressText}>{progressText}</span>{active && !jobActive && <small>其他岗位正在处理，可以继续操作当前岗位</small>}</div>
         {failure && <div className="workspace-alert" role="alert"><CircleAlert size={17} /><span>{failure.error || '任务已中断，请重新准备材料。'}</span></div>}
         {!active && latestTask?.status === 'failed' && latestTask !== failure && <div className="workspace-alert" role="alert"><CircleAlert size={17} /><span>{latestTask.error}</span></div>}
-        <div className="application-content">
-          {(step === 2 || step === 3) && pack && <SupplementCards key={`supplements-${pack.id}`} pack={pack} unsaved={editorUnsaved} disabled={disabled || !editorReady} action={jobActive?.action} onGenerate={kind => void generateSupplement(kind)} />}
-          {(step === 2 || step === 3) && pack && <WebsiteProjectsCard key={pack.id} packageId={pack.id} projects={pack.website_projects}
-            stale={!!pack.website_projects && (editorUnsaved || pack.website_projects_revision !== (pack.editor_revision || 0))}
-            disabled={disabled || !editorReady} generating={jobActive?.action === 'website_projects'} onGenerate={() => void generateWebsiteProjects()} />}
-          {(step === 0 || step === 1) && !pack && !jobActive && websiteProjectsOption}
-          {step === 0 && <section className="analysis-layout"><article className="workspace-card analysis-card"><div className="section-caption"><Sparkles size={17} />岗位分析</div><h2>这份岗位与你的经历有什么联系</h2><div className="match-label">{needsAnalysis ? <FileText size={14} /> : <Check size={14} />}{needsAnalysis ? '等待岗位分析' : job.match.eligible ? '符合当前申请条件' : '申请条件需要关注'}</div><h3>匹配依据</h3><p>{job.match.reason}</p><h3>可以重点展示的经历</h3><p>{job.match.evidence}</p></article><article className="workspace-card jd-card"><div className="card-heading"><h2>岗位要求</h2><button onClick={() => setModal('jd')}>展开阅读<ExternalLink size={13} /></button></div><p className="jd-excerpt">{job.description}</p></article></section>}
-          {step === 1 && <section className="workspace-card preparation-card"><span className="preparation-icon">{jobActive ? <LoaderCircle className="spin" size={28} /> : <FileText size={28} />}</span><h2>{jobActive ? '正在为这个岗位准备申请材料' : pack ? '定制材料已准备完成' : '准备一份有针对性的简历'}</h2><p>根据岗位要求选择项目经历，检查内容，导出简历并准备打招呼语。</p>{!pack && !jobActive && <button className="workspace-primary" disabled={disabled} onClick={() => void submit('prepare', { job_ids: [job.id] })}>生成定制材料<ArrowRight size={16} /></button>}{pack && <button className="workspace-primary" onClick={() => selectStep(2)}>查看简历<ArrowRight size={16} /></button>}</section>}
-          {(step === 2 || step === 3) && pack && <section className="materials-layout">
-            <article className="resume-card">
-              <div className="card-heading"><div><FileText size={16} /><h2>定制简历</h2><span>A4 · 单页</span></div><div className="resume-download-actions">{pack.resume_dirty || editorUnsaved ? <><button disabled={disabled || !editorReady} onClick={() => void exportMaterials(false)}><ArrowDownToLine size={14} />重新导出 PDF</button><button disabled={disabled || !editorReady} onClick={() => void exportMaterials(false, true)}><ArrowDownToLine size={14} />导出 PNG</button></> : <><a href={packageUrl(pack, 'pdf')} target="_blank" rel="noreferrer"><ArrowDownToLine size={14} />下载 PDF</a><a href={packageUrl(pack, 'image')} download><ArrowDownToLine size={14} />导出 PNG</a></>}</div></div>
-              <ResumeEditor key={pack.id} ref={resumeEditor} packageId={pack.id} needsExport={!!pack.resume_dirty} readOnly={!!jobActive || step === 3 || pack.status !== 'ready'} onReady={setEditorReady} onUnsaved={setEditorUnsaved} onSaved={() => void refresh().catch(reason => setError((reason as Error).message))} />
-              {versions.length > 1 && <label className="resume-version">简历版本<select aria-label="简历版本" disabled={!!jobActive || submitting} value={pack.id} onChange={event => void selectVersion(event.target.value)}>{versions.map((item, index) => <option key={item.id} value={item.id}>{index === 0 ? '最新版本 · ' : ''}{dateTime(item.created_at)} · {stateLabel(item)}</option>)}</select></label>}
-            </article>
-            <div className="material-side">
+        <div className="application-content workbench-content">
+          <section className="workbench-document">
+            {pack ? <article className="resume-card">
+              <div className="card-heading"><div><FileText size={16} /><h2>{t('定制简历', 'Tailored résumé')}</h2><span>{pack.resume_dirty || editorUnsaved ? '草稿' : pack.pdf_approval ? '附件已审核' : '已导出 · 附件待审核'}</span></div>
+                {pack.status === 'sent' && pack.delivery_original?.image && <a href={packageUrl(pack, 'original_image')} download>下载原投递 PNG</a>}
+                {!pack.resume_dirty && !editorUnsaved && <a href={packageUrl(pack, 'image')} download>{t('下载 PNG', 'Download PNG')}</a>}
+              </div>
+              <ResumeEditor key={`${pack.id}:${editorReload}`} ref={resumeEditor} packageId={pack.id} needsExport={!!pack.resume_dirty}
+                readOnly={!!jobActive || !['ready','sent','needs_verification'].includes(pack.status)} onReady={setEditorReady} onUnsaved={setEditorUnsaved}
+                onSaved={() => void refresh().catch(reason => setError((reason as Error).message))} />
+            </article> : <article className="workspace-card preparation-card">
+              <FileText size={26} /><h2>{t('定制简历', 'Tailored résumé')}</h2>
+              <p>{t('生成后可以直接在这里编辑简历。', 'Generated résumés can be edited here.')}</p>
+              {!jobActive && websiteProjectsOption}
+            </article>}
+          </section>
+          <aside className="workbench-inspector">
+            <nav className="workbench-tabs" aria-label={t('岗位详情', 'Job details')}>
+              {([['jd', '岗位 JD', 'Job description'], ['ats', 'ATS 匹配', 'ATS match'], ['pdf', 'PDF 检查', 'PDF check'],
+                 ['materials', '申请材料', 'Materials'], ['versions', '版本', 'Versions'], ['application', '投递', 'Application']] as const)
+                .map(([id, zh, en]) => <button key={id} type="button" aria-pressed={panel === id} disabled={id !== 'jd' && id !== 'application' && !pack}
+                  onClick={() => setPanel(id)}>{t(zh, en)}</button>)}
+            </nav>
+            {panel === 'jd' && <article className="workspace-card analysis-card workbench-side-card">
+              <div className="card-heading"><h2>{t('岗位描述', 'Job description')}</h2><button className="workspace-secondary" onClick={() => setModal('jd')}>{t('展开', 'Expand')}</button></div>
+              <details open={!!job.match.reason && !needsAnalysis}><summary>{t('岗位分析', 'Job analysis')}</summary>
+                {job.match.reason && <p>{job.match.reason}</p>}{job.match.evidence && <p>{job.match.evidence}</p>}
+                {!!job.match.requirements?.length && <ul>{job.match.requirements.map((item, index) =>
+                  <li key={index}><strong>{item.kind}</strong> · {item.requirement}</li>)}</ul>}
+              </details>
+              <button className="workspace-secondary" disabled={disabled} onClick={() => void submit('analyze', { job_ids: [job.id] })}>{t('分析 JD', 'Analyze job description')}</button>
+              {job.structure_pending && <div>
+                <p>{structureTask && activeTask(structureTask) ? t('原文已保存，正在后台拆解字段。', 'Original saved. Extracting fields in the background.')
+                  : t('原文已保存，仍可使用。', 'The saved original is available.')}</p>
+                {structureTask?.error && <p role="alert">{structureTask.error}</p>}
+                {!(structureTask && activeTask(structureTask)) && <button className="workspace-secondary" disabled={disabled}
+                  onClick={() => void submit(`jobs/${job.id}/structure`)}>{t('重试字段拆解', 'Retry field extraction')}</button>}
+              </div>}
+              {job.structure_pending === false && <details><summary>{t('结构化字段', 'Extracted fields')}</summary>
+                {jdSections.map(([key, zh, en]) => job.fields?.[key] && <section key={key}>
+                  <h3>{t(zh, en)}</h3><pre className="workbench-jd">{job.fields[key]}</pre>
+                </section>)}
+              </details>}
+              <pre className="workbench-jd">{job.description}</pre>
+            </article>}
+            {panel === 'ats' && pack && modal !== 'keyword-review' && <ResumeScore key={pack.id} packageId={pack.id} revision={pack.editor_revision || 0} unsaved={editorUnsaved}
+              description={job.description} onKeyword={word => resumeEditor.current?.highlight(word)}
+              editable={pack.status === 'ready' && editorReady && !disabled} savedReviews={pack.keyword_reviews}
+              onReviewSaved={() => void refresh().catch(reason => setError((reason as Error).message))}
+              onApplyKeywords={applyKeywords} />}
+            {panel === 'pdf' && pack && <PdfCheck key={pack.id} packageId={pack.id} pending={!!pack.resume_dirty || editorUnsaved} />}
+            {panel === 'versions' && pack && <article className="workspace-card workbench-side-card">
+              <label className="resume-version">{t('简历版本', 'Résumé version')}<select aria-label={t('简历版本', 'Résumé version')} disabled={disabled}
+                value={pack.id} onChange={event => void selectVersion(event.target.value)}>{versions.map((item, index) =>
+                  <option key={item.id} value={item.id}>{index === 0 ? t('最新 · ', 'Latest · ') : ''}{dateTime(item.created_at)} · {stateLabel(item)}</option>)}</select></label>
+              <VersionChanges key={pack.id} packageId={pack.id} revision={pack.editor_revision || 0}
+                onRestore={pack.status === 'ready' && editorReady && !disabled ? (from, to) => resumeEditor.current?.restoreText(from, to) : undefined} />
+            </article>}
+            {panel === 'materials' && pack && <>
               <article className="workspace-card greeting-card">
-                <div className="card-heading"><h2>打招呼语</h2><span>{greeting.length} 字符</span></div><p>与这份简历一起发送给招聘者</p>
-                <textarea aria-label="打招呼语" maxLength={500} value={greeting} readOnly={pack.status !== 'ready' || !!jobActive} onChange={event => setGreeting(event.target.value)} />
-                <div className="greeting-footer"><span role="status">{notice || (greeting !== pack.greeting ? '修改尚未保存' : '已保存')}</span>{pack.status === 'ready' && <button disabled={disabled || !greeting.trim() || greeting === pack.greeting} onClick={() => void saveGreeting()}>保存修改</button>}</div>
+                <div className="card-heading"><h2>{t('打招呼语', 'Recruiter message')}</h2><span>{greeting.length}</span></div>
+                <textarea aria-label={t('打招呼语', 'Recruiter message')} maxLength={500} value={greeting} readOnly={pack.status !== 'ready' || !!jobActive} onChange={event => setGreeting(event.target.value)} />
+                <div className="greeting-footer"><span role="status">{notice || (greeting !== pack.greeting ? t('尚未保存', 'Unsaved') : t('已保存', 'Saved'))}</span>
+                  {pack.status === 'ready' && <div className="greeting-actions">
+                    <button disabled={disabled} onClick={() => void applyGreetingTemplate()}>{t('套用模板', 'Use template')}</button>
+                    <button disabled={disabled || !greeting.trim() || greeting === pack.greeting} onClick={() => void saveGreeting()}>{t('保存修改', 'Save changes')}</button>
+                  </div>}</div>
               </article>
-              {step === 2 ? <article className="workspace-card materials-note"><CheckCheck size={18} /><h3>{pack.resume_dirty || editorUnsaved ? '简历已修改，等待重新导出' : '确认简历与打招呼语'}</h3><p>点击简历文字可以直接微调。确认后重新导出，并检查页面占用与文字边界。</p><button disabled={disabled || pack.status !== 'ready'} onClick={() => { setRevision(''); setModal('revision'); }}>填写修改要求<ArrowRight size={14} /></button></article> :
-                <article className="workspace-card submission-card"><h2>确认投递信息</h2>
-                  <dl><dt>招聘平台</dt><dd>{sourceName(job)}</dd><dt>目标公司</dt><dd>{job.company}</dd><dt>申请材料</dt><dd>打招呼语、对应岗位的简历</dd></dl>
-                  {canDeliver ? <><p>{jobConnection?.message || '投递前检查平台登录状态'}</p><button disabled={disabled || browserBusy} onClick={() => void checkConnection(jobPlatform)}>检查登录状态</button>{jobConnection && !jobConnection.canSubmit && <p className="submission-warning">该平台目前支持准备材料，可以通过岗位原文入口完成申请。</p>}</> : <><p>下载简历后，通过招聘方提供的渠道完成申请。</p>{job.url && <a href={job.url} target="_blank" rel="noreferrer">打开招聘链接<ExternalLink size={14} /></a>}</>}
-                </article>}
-            </div>
-          </section>}
-          {step === 4 && pack && <section className="workspace-card result-card"><span className={`result-icon ${pack.status === 'sent' ? 'sent' : ''}`}>{pack.status === 'sent' ? <CheckCheck size={32} /> : <CircleAlert size={32} />}</span><h2>{pack.status === 'sent' ? '简历已投递' : '发送结果待核实'}</h2><p>{job.company} · {job.title}</p><span>{dateTime(pack.sent_at || pack.attempted_at || pack.created_at)}</span><div className="result-detail"><FileText size={18} /><div><strong>本次投递材料</strong><span>定制简历与打招呼语</span></div><button onClick={() => selectStep(2)}>查看材料<ArrowRight size={14} /></button></div>{pack.status === 'needs_verification' && <button className="workspace-primary" disabled={disabled} onClick={() => void submit('verify', { package_ids: [pack.id] })}>核实发送结果</button>}</section>}
+              <SupplementCards key={'supplements-' + pack.id} pack={pack} unsaved={editorUnsaved} disabled={disabled || !editorReady} action={jobActive?.action} onGenerate={kind => void generateSupplement(kind)} />
+              <WebsiteProjectsCard key={pack.id} packageId={pack.id} projects={pack.website_projects}
+                stale={!!pack.website_projects && (editorUnsaved || pack.website_projects_revision !== (pack.editor_revision || 0))}
+                disabled={disabled || !editorReady} generating={jobActive?.action === 'website_projects'} onGenerate={() => void generateWebsiteProjects()} />
+            </>}
+            {panel === 'application' && <article className="workspace-card submission-card workbench-side-card">
+              <h2>{t('申请状态', 'Application status')}</h2>
+              <p>{hasReceipt ? t('已投递 · 平台已确认', 'Submitted · Confirmed by platform') :
+                job.manual_sent_at ? t('已投递 · 手动标记', 'Submitted · Manually marked') : jobState(job, pack, false)}</p>
+              {(!hasReceipt || job.manual_sent_at) && <label className="manual-delivery-option">
+                <input type="checkbox" checked={!!job.manual_sent_at} disabled={disabled}
+                  onChange={event => void setManualDelivery(event.target.checked)} />
+                {t('手动标记为已投递', 'Manually mark as submitted')}
+              </label>}
+              {shixiseng && !hasReceipt && !job.manual_sent_at && <>
+                <p>实习僧将替换账号中的中文附件，并随附在线简历。工作台会回下载核对最新版 PDF 后再提交。</p>
+                <button className="workspace-secondary" disabled={disabled || browserBusy} onClick={() => void openSxs()}>打开实习僧登录</button>
+                {sxsPending ? <button className="workspace-secondary" disabled={disabled || browserBusy} onClick={() => void submit('verify', { package_ids: [sxsPending.id] })}>核实发送结果（不重发）</button> :
+                  sxsLatest && pack?.id === sxsLatest.id && pack.status === 'ready' && !pack.resume_dirty && !pack.preview_only && !editorUnsaved ?
+                    <button className="workspace-primary" disabled={disabled || browserBusy} onClick={() => void submit('send', { package_ids: [pack.id] })}>核对并投递最新版 PDF</button> :
+                    <p>请先选择最新版简历，保存并导出 PDF。</p>}
+              </>}
+              {!shixiseng && pack?.status === 'needs_verification' && <button className="workspace-secondary" disabled={disabled} onClick={() => void submit('verify', { package_ids: [pack.id] })}>{t('核实发送结果', 'Verify delivery')}</button>}
+              {pack?.status === 'ready' && canDeliver && !hasReceipt && !job.manual_sent_at && <>
+                <p>{jobConnection?.message || t('投递前检查平台登录状态', 'Check your platform login before submitting.')}</p>
+                <button className="workspace-secondary" disabled={disabled || browserBusy} onClick={() => void checkConnection(jobPlatform)}>{t('检查登录状态', 'Check login')}</button>
+                <button className="workspace-primary" disabled={disabled || browserBusy || pack.resume_dirty || editorUnsaved || !jobConnection?.loggedIn || !jobConnection?.canSubmit || !greeting.trim()} onClick={() => void send()}>{t('确认并投递', 'Confirm and submit')}</button>
+              </>}
+              {job.url && <a className="workspace-secondary" href={job.url} target="_blank" rel="noreferrer">{t('打开招聘链接', 'Open listing')}<ExternalLink size={14} /></a>}
+            </article>}
+          </aside>
         </div>
-        <footer className="application-actions"><span>{step === 0 ? needsAnalysis ? '分析完整 JD，查看岗位与经历的匹配情况' : '岗位分析已完成，可以开始准备材料' : step === 1 ? jobActive ? '材料完成后会自动展示简历预览' : '材料按当前岗位要求编写' : step === 2 ? '确认简历内容和打招呼语后继续' : step === 3 ? canDeliver ? `将通过${platformNames[jobPlatform]}发送申请材料` : '下载材料后通过招聘方提供的渠道申请' : '申请材料和投递记录已保存'}</span><div>
-          {step > 0 && step < 4 && <button className="workspace-secondary" onClick={() => void navigateStep(step - 1)}><ArrowLeft size={15} />上一步</button>}
-          {step === 0 && <button className="workspace-primary" disabled={disabled && !pack} onClick={() => pack ? selectStep(2) : void submit(needsAnalysis ? 'analyze' : 'prepare', { job_ids: [job.id] })}>{pack ? '查看申请材料' : needsAnalysis ? '分析 JD' : '生成定制材料'}<ArrowRight size={16} /></button>}
-          {step === 1 && pack && <button className="workspace-primary" onClick={() => selectStep(2)}>查看申请材料<ArrowRight size={16} /></button>}
-          {step === 2 && pack?.status === 'ready' && <button className="workspace-primary" disabled={disabled || !editorReady || !greeting.trim()} onClick={() => void exportMaterials(true)}>确认材料，继续<ArrowRight size={16} /></button>}
-          {step === 2 && pack?.status !== 'ready' && <button className="workspace-primary" onClick={() => selectStep(4)}>查看投递结果<ArrowRight size={16} /></button>}
-          {step === 3 && (canDeliver ? <button className="workspace-primary" disabled={disabled || browserBusy || pack?.status !== 'ready' || pack.resume_dirty || editorUnsaved || !jobConnection?.loggedIn || !jobConnection?.canSubmit || !greeting.trim()} onClick={() => void send()}>确认并投递<ArrowRight size={16} /></button> : pack && !pack.resume_dirty && !editorUnsaved && <a className="workspace-primary" href={packageUrl(pack, 'pdf')} target="_blank" rel="noreferrer">下载简历，前往申请<ArrowDownToLine size={16} /></a>)}
-          {step === 4 && <a className="workspace-secondary" href={job.url} target="_blank" rel="noreferrer">前往招聘平台<ExternalLink size={14} /></a>}
-        </div></footer>
       </> : <section className="workspace-welcome"><span className="preparation-icon"><BriefcaseBusiness size={30} /></span><h1>{snapshot ? '从一个合适的岗位开始' : '正在读取你的申请'}</h1><p>搜索岗位，准备定制简历，在这里完成每一步申请。</p>{active && <div className="workspace-progress" role="status"><LoaderCircle className="spin" size={16} />{active.progress}</div>}{latestTask?.error && <div className="workspace-alert" role="alert">{latestTask.error}</div>}<button className="workspace-primary" disabled={!snapshot || disabled} onClick={() => setModal('search')}><Search size={16} />搜索岗位</button></section>}
     </main>
-    {modal && <div className="workspace-modal-backdrop" onClick={event => { if (event.target === event.currentTarget) setModal(null); }} onKeyDown={event => { if (event.key === 'Escape') setModal(null); }}><section className={`workspace-modal ${modal === 'jd' ? 'jd-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title"><header><h2 id="workspace-dialog-title">{modal === 'search' ? '寻找新的岗位' : modal === 'settings' ? '平台与设置' : modal === 'revision' ? '修改定制材料' : modal === 'regenerate' ? '重新生成简历' : '完整岗位说明'}</h2><button autoFocus aria-label="关闭窗口" onClick={() => setModal(null)}><X size={20} /></button></header>
+    {modal && <div className="workspace-modal-backdrop" onClick={event => { if (event.target === event.currentTarget && !(modal === 'keyword-review' && submitting)) setModal(null); }} onKeyDown={event => { if (event.key === 'Escape' && !(modal === 'keyword-review' && submitting)) setModal(null); }}><section className={`workspace-modal ${modal === 'jd' || modal === 'keyword-review' ? 'jd-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title"><header><h2 id="workspace-dialog-title">{modal === 'batch' ? 'BOSS 批量投递' : modal === 'attachments' ? t('BOSS 附件简历', 'BOSS attachments') : modal === 'favorites' ? t('导入 BOSS 收藏', 'Import BOSS favorites') : modal === 'search' ? '寻找新的岗位' : modal === 'settings' ? '平台与设置' : modal === 'revision' ? '修改定制材料' : modal === 'regenerate' ? '重新生成简历' : modal === 'keyword-review' ? t('导出前的关键词参考', 'Keyword reference before export') : '完整岗位说明'}</h2><button autoFocus aria-label="关闭窗口" disabled={modal === 'keyword-review' && submitting} onClick={() => setModal(null)}><X size={20} /></button></header>
+      {modal === 'keyword-review' && job && pack && <ResumeScore key={pack.id} packageId={pack.id} revision={pack.editor_revision || 0} unsaved={editorUnsaved}
+        description={job.description} onKeyword={word => resumeEditor.current?.highlight(word)}
+        editable={pack.status === 'ready' && editorReady && !disabled} savedReviews={pack.keyword_reviews}
+        onReviewSaved={() => void refresh().catch(reason => setError((reason as Error).message))}
+        onApplyKeywords={applyKeywords}
+        exporting={submitting} onConfirmExport={() => void exportMaterials(true)} />}
+      {modal === 'batch' && <div className="attachment-review batch-review">
+        <p className="batch-explanation">优先发送 PDF，附件不可用或已满时改发 PNG。确认简历发出后，再发对应的招呼语。上传的 PDF 会保留在 BOSS 附件栏。</p>
+        {lastBatch && <details><summary>上批已投递 {lastBatch.items.filter(row => row.status === 'sent').length}，未完成 {lastBatch.items.filter(row => row.status !== 'sent').length}，未执行 {lastBatch.remaining}</summary>
+          {lastBatch.items.map(row => {
+            const p = packages.find(x => x.id === row.id);
+            return <p key={row.id}>{p?.company} · {p?.title} — {row.error || (p?.receipt?.pdf_sent ? 'PDF 与文字已发送' : '图片与文字已发送')}</p>;
+          })}</details>}
+        <div className="batch-toolbar">
+          <strong aria-live="polite">已选 {batchIds.length} / {batchRows.length} 个岗位</strong>
+          <button disabled={!batchRows.length} onClick={() => setBatch(Object.fromEntries(batchRows.slice(0,100).map(r => [r.current.id, r.approval])))}>{batchRows.length > 100 ? '选前 100 项' : '全选'}</button>
+          <button onClick={() => setBatch({})}>清空</button>
+        </div>
+        {!batchRows.length && <p>暂无可投递岗位。请检查筛选条件，确认已导出简历并保存招呼语。</p>}
+        <div className="batch-list">
+          {batchRows.map(({current, approval}) => <div key={current.id} className="batch-item">
+            <div className="batch-item-heading">
+              <label><input type="checkbox" checked={!!batch[current.id]} disabled={!batch[current.id] && batchIds.length >= 100}
+                onChange={e => { const next = {...batch}; if (e.target.checked) next[current.id] = approval; else delete next[current.id]; setBatch(next); }} />
+                <span>{[current.company, current.title].filter(Boolean).join(' · ')}</span>
+              </label>
+              {current.pdf_approval ? <small><Check size={14}/>正式 PDF 已审核</small> :
+                <a href={packageUrl(current, 'pdf')} download aria-label={`下载${current.title}的导出 PDF`}><FileText size={15}/>查看 PDF</a>}
+            </div>
+            <p>{current.greeting}</p>
+          </div>)}
+        </div>
+        {batchIds.length > 0 && !batchReady && <p>材料有变化，请重新选择。</p>}
+        {error && <p role="alert">{error}</p>}
+        <div className="batch-footer">
+          <span>{snapshot?.configured ? '确认后将逐一联系招聘者。' : '尚未连接招聘服务，当前只可预览。'}</span>
+          <button className="workspace-primary" disabled={!snapshot?.configured || submitting || browserBusy || !batchReady}
+            onClick={() => void submit('boss-batch', {package_ids: batchIds, boss_batch: batch})}>确认并投递 {batchIds.length} 个岗位</button>
+        </div>
+      </div>}
+      {modal === 'attachments' && <div className="attachment-review">
+        <p>检查近期聊天中的附件请求，按公司和岗位匹配最新版已确认简历。聊天已发送、匹配不唯一或回执待核实的会跳过。</p>
+        <p>附件满 3 份时，只轮换工作台已核验并留有本地副本的文件。</p>
+        <p role="status">{connection.boss?.message || '正在检查 BOSS 登录状态…'}</p>
+        <div className="settings-buttons">
+          <button className="workspace-secondary" disabled={browserDisabled} onClick={() => void submit('login?platform=boss')}>打开登录浏览器</button>
+          <button className="workspace-secondary" disabled={browserDisabled} onClick={() => void submit('attachments?send=false')}>仅检查</button>
+          <button className="workspace-primary" disabled={browserDisabled || editorUnsaved} onClick={() => void submit('attachments?send=true')}>检查并发送已审核附件</button>
+        </div>
+        <label><input type="checkbox" checked={!!snapshot?.attachment_monitor} disabled={submitting}
+          onChange={event => void submit('attachments/monitor?enabled=' + event.target.checked)} /> 登录后每 15 分钟检查并自动发送匹配附件</label>
+        {error && <p role="alert">{error}</p>}
+        {attachmentTask && <p role="status">{new Date(attachmentTask.created_at).toLocaleString()} · {attachmentTask.error || (report ? `检查了 ${report.scanned} 个会话` : attachmentTask.progress)}</p>}
+        {report && (report.items.length ? <ul>{report.items.map((item, index) =>
+          <li key={index}>{item.contact} · {item.title}<br />{item.filename && <small>{item.filename}<br /></small>}<strong>{item.message}</strong></li>
+        )}</ul> : <p>未发现附件请求。</p>)}
+      </div>}
+      {modal === 'favorites' && <form onSubmit={event => { event.preventDefault(); void submit('imports/boss-favorites', { pages: favoritePages }); }}>
+        <p>{t('从「感兴趣」的职位收藏第一页开始读取，已有岗位会跳过。', 'Read saved jobs from the first page and skip jobs already in the workbench.')}</p>
+        <label>{t('导入前几页', 'Pages to import')}<input type="number" min={1} step={1} required value={favoritePages || ''} onChange={event => setFavoritePages(Number(event.target.value))} /></label>
+        <p role="status">{connection.boss?.message || t('正在检查 BOSS 登录状态…', 'Checking BOSS login…')}</p>
+        <div className="settings-buttons"><button type="button" className="workspace-secondary" disabled={browserDisabled} onClick={() => void submit('login?platform=boss')}>{t('打开登录浏览器', 'Open login browser')}</button><button type="button" className="workspace-secondary" disabled={browserDisabled} onClick={() => void checkConnection('boss')}>{t('检查登录状态', 'Check login')}</button></div>
+        {favoritesTask && <p role={favoritesTask.error ? 'alert' : 'status'}>{favoritesSummary || favoritesTask.error || favoritesTask.progress}</p>}
+        {!!favoritesResult?.failures.length && <ul>{favoritesResult.failures.map((item, index) => <li key={index}>{t(`第 ${item.page} 页`, `Page ${item.page}`)} · {item.message}</li>)}</ul>}
+        <button className="workspace-primary" disabled={browserDisabled || !Number.isSafeInteger(favoritePages) || favoritePages < 1} type="submit">{t('开始导入', 'Import jobs')}</button>
+      </form>}
       {modal === 'search' && <form onSubmit={event => { event.preventDefault(); void submit('search', { platform, keywords: keywords.split(/[,，]/).map(value => value.trim()).filter(Boolean), limit, prepare, include_website_projects: includeWebsiteProjects }); }}>
         <label>招聘平台<select value={platform} onChange={event => setPlatform(event.target.value as Platform)}>{Object.entries(platformNames).map(([value, name]) => <option value={value} key={value}>{name}</option>)}</select></label>
         <div className="settings-account"><BriefcaseBusiness size={22} /><div><strong>{platformNames[platform]}</strong><p role="status">{connection[platform]?.message || '正在检查登录状态…'}</p></div></div>
@@ -375,6 +667,9 @@ export default function DeliveryPage() {
       {error && <p className="modal-error" role="alert">{error}</p>}
     </section></div>}
     {deletingJob && job && <div className="workspace-modal-backdrop"><section className="workspace-modal" role="dialog" aria-modal="true" aria-labelledby="delete-job-title"><header><h2 id="delete-job-title">删除岗位</h2><button disabled={submitting} aria-label="关闭删除窗口" onClick={() => setDeletingJob(false)}><X size={20} /></button></header><p>确认删除「{job.company} · {job.title}」？岗位将从列表移除，岗位原文、申请材料和投递记录会保留。</p><div className="settings-buttons"><button className="workspace-secondary" disabled={submitting} onClick={() => setDeletingJob(false)}>取消</button><button className="workspace-primary" disabled={submitting || !!jobActive} onClick={() => void deleteJob()}>{submitting ? '正在删除…' : '确认删除'}</button></div>{error && <p role="alert">{error}</p>}</section></div>}
-    {addingJob && <AddJobDialog onClose={() => setAddingJob(false)} onSaved={async id => { await refresh(); setSelectedId(id); setFilter('全部岗位'); setCompanyFilter('all'); setQuery(''); setAddingJob(false); }} />}
+    {addingJob && <AddJobDialog onClose={() => setAddingJob(false)} onSaved={onJobSaved} onApplyStarted={taskId => {
+      setAddingJob(false); setBossApplyTaskId(taskId); setFilter('全部岗位'); setCompanyFilter('all'); setQuery(''); setVersionId('');
+      void refresh().catch(reason => setError((reason as Error).message));
+    }} />}
   </div>;
 }

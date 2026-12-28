@@ -1,6 +1,4 @@
 # 岗位标识与评分工具：job_key 包 tools/job_key.py；评分合成按 analyze 工作流的六维度权重实现。
-# tools/rank_state.py 的权重是四维度旧口径，与 markets/china/workflows/analyze-job.md 的
-# 六维度权重不一致，这里以工作流口径为准，不包装旧实现。
 
 import importlib.util
 import sys

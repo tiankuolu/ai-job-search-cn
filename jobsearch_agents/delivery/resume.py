@@ -12,15 +12,12 @@ import pdfplumber
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 from pypdf import PdfReader
 
-from ..actions.apply import parse_verdict
-from ..actions.common import ActionContext, REPO_ROOT, RUNS_DIR
-from ..prompts import load_prompt
-from ..resume_sources import ResumePreferences, asu_guidance, conditional_experience_issues
-from ..runtime import Agent, OpenAICompatClient
-from ..runtime.trace import Trace
+from ..actions.common import REPO_ROOT, RUNS_DIR
+from ..resume_sources import ResumePreferences, conditional_experience_issues
+from .concurrency import RENDER_BROWSERS
 from .rendering import merge_resume_content
 from .filenames import browser_file_uri, filesystem_path
 
@@ -31,9 +28,9 @@ MAX_FILL_PERCENT = 100
 
 class Education(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    school: str = Field(min_length=1)
-    dates: str = Field(min_length=1)
-    degree: str = Field(min_length=1)
+    school: str
+    dates: str
+    degree: str
     gpa: str
 
 
@@ -42,6 +39,8 @@ class Project(BaseModel):
     name: str
     role: str
     link: str = ""
+    tech_stack: list[str] = Field(default_factory=list,
+        description="用于该项目且能在自身事实档案中逐字核对的核心技术名称，按岗位相关性排序")
     bullets: list[Annotated[str, Field(min_length=1)]] = Field(min_length=2, max_length=4,
                               description="按JD组织的技术贡献要点，每条用简短标题与具体工程动作展开实现机制、设计取舍及可验证成果")
 
@@ -56,18 +55,10 @@ class ResumePlan(BaseModel):
     availability: str
     education: list[Education] = Field(min_length=1)
     projects: list[Project] = Field(min_length=2, max_length=3)
-    awards: list[str] = Field(min_length=1, max_length=12)
+    awards: list[str] = Field(max_length=12)
     skills: list[str] = Field(min_length=2,
                               description="每项使用分类名称、中文冒号与具体技能，类别遵循个人偏好并按JD补充")
-    greeting: str = Field(min_length=1, max_length=140,
-                          description="发送给招聘者的完整版打招呼语，最多140个字符")
-
-    @field_validator("education")
-    @classmethod
-    def check_education(cls, values: list[Education]) -> list[Education]:
-        if len({(item.school, item.dates) for item in values}) != len(values):
-            raise ValueError("教育背景包含重复的学校与时间")
-        return values
+    greeting: str = Field(min_length=1, max_length=500)
 
 def normalize(value: str) -> str:
     # PDF 字体可能将居中点映射为数学居中点，按等价字形核对正文。
@@ -77,7 +68,7 @@ def normalize(value: str) -> str:
 def resume_preference_issues(plan: ResumePlan, preferences: ResumePreferences, job: str = "") -> list[str]:
     issues = conditional_experience_issues(plan.model_dump_json(), job, preferences)
     if preferences.fixed_awards and plan.awards != preferences.fixed_awards:
-        issues.append("竞赛与语言必须逐字采用固定条目及顺序：" + json.dumps(preferences.fixed_awards, ensure_ascii=False))
+        issues.append("获奖与语言必须逐字采用固定条目及顺序：" + json.dumps(preferences.fixed_awards, ensure_ascii=False))
     skills = normalize(" ".join(plan.skills)).casefold()
     for required in preferences.required_skills:
         if normalize(required).casefold() not in skills:
@@ -89,95 +80,6 @@ def resume_preference_issues(plan: ResumePlan, preferences: ResumePreferences, j
     if preferences.skill_categories and any("：" not in skill for skill in plan.skills):
         issues.append("专业技能每项需要采用分类名称、中文冒号与具体技能的格式")
     return issues
-
-
-def build_resume(client: OpenAICompatClient, ctx: ActionContext, job: str, application: str,
-                 output: Path, tools: dict, trace: Trace,
-                 progress: Callable[[str], None] | None = None, revision: str = "") -> dict:
-    profile = ctx.read_resume_profile()
-    preferences = ResumePreferences.model_validate_json(profile["resume_preferences"])
-    _, skill_sources = asu_guidance(REPO_ROOT)
-    trace.emit("resume.skills", skills=["great-resume", "make-resume"], sources=skill_sources)
-    trace.emit("resume.sources", index=json.loads(profile["project_index"]),
-               sources=json.loads(profile["project_sources"]))
-    bundle = json.dumps(profile, ensure_ascii=False)
-    bundle += "\n工作区最新确认规则（与旧档案冲突时优先采用）：\n" + (ctx.repo_root / "AGENTS.md").read_text(encoding="utf-8")
-    instructions = (
-        load_prompt("writer") + "\n本次负责将已通过审查的申请包整理为单页简历数据。"
-        "只输出符合以下 JSON Schema 的 JSON 对象，不使用代码围栏。"
-        "greeting、awards、skills 只允许放在根对象；projects 每项只包含 name、role、link、bullets。"
-        "全部字段必须来自候选人资料或已通过审查的申请包。学校名称遵循 preferences.md，"
-        "硕士学校与培养单位分别处理，教育字段只填学校。"
-        "education.dates 使用个人信息中的起止年份；degree 包含学历及在读状态，专业按当前个人资料和偏好填写，本科省略专业名称。"
-        "education.gpa 按当前个人资料填写，原文未提供时保持为空，不推测数值或满分制度。"
-        "awards 按 resume_preferences.fixed_awards 原样保留全部条目及顺序。"
-        "skills 中必须保留 resume_preferences.required_skills 的完整表述，可合并到相关技能条目中。"
-        "skills 按 resume_preferences.skill_categories 分别列出编程语言、前端开发、后端开发、服务与部署等类别；"
-        "每项使用分类名称和中文冒号开头，根据JD增加Agent、检索或评测等相关类别。"
-        "role 字段仅供内部记录贡献归属，不输出到简历。项目 name 与 bullets 省略个人项目、独立开发、独立完成等角色标签，保留具体问题、行动和结果。"
-        "使用 ASu 简历提升方法，按JD核心职责选取事实，写清关键技术设计、个人行动和已验证成果。"
-        "项目按岗位相关性排序，每条正文采用简短的技术贡献标题和中文冒号开头。"
-        "直接展开实现机制、技术取舍和结果；项目整体覆盖STAR信息，每条围绕独立贡献组织。"
-        "条目以开发、设计、实现、构建、优化等具体工程动作展开，根据JD选择有技术深度的机制与成果。"
-        "项目正文与技能长度根据相关事实和实际页面高度安排；"
-        "最终简历必须写满 A4 一页，正文占可用高度的 95% 至 100%，目标为 97% 至 99%。"
-        "根据岗位展开有依据的项目问题、关键设计、实现行动和验证结果。"
-        "核心项目采用三至四条充分展开的正文，相关技能写清实际使用方式。"
-        "保留完整技术因果与验证条件，优先使用实际能力、效果和故障验证结果。"
-        "greeting 使用申请包中已通过审查的完整版打招呼语，"
-        "开头遵循当前个人偏好，身份和到岗条件必须有当前资料依据。"
-        "github 与项目 link 必须使用完整 HTTPS URL，其他字段全部为纯文本。\n"
-        + json.dumps(ResumePlan.model_json_schema(), ensure_ascii=False)
-    )
-    writer = Agent("writer", instructions, client.with_json_output(), trace=trace)
-    reviewer = Agent("reviewer", load_prompt("reviewer") + "\n本次只审查结构化简历 JSON。"
-                     "只检查 JSON 中的简历和打招呼语，不要求申请包章节。"
-                     "greeting 是唯一的完整版打招呼语，按140个字符上限审查。"
-                     "本任务无需简短版打招呼语，80字规则只适用于申请包的简短版字段。"
-                     "逐项检查学校名称、个人事实、数字归属和岗位匹配，并按原格式输出 VERDICT。",
-                     client, trace=trace)
-    base_prompt = f"# 岗位\n{job}\n# 资料\n{bundle}\n# 申请包与证据\n{application}"
-    if revision:
-        base_prompt += "\n# 用户修改要求\n" + revision
-    prompt = base_prompt
-    layout_feedback = ""
-    plan = None
-    for round_no in range(6):
-        if progress:
-            progress("正在编写定制简历与打招呼语…")
-        plan = ResumePlan.model_validate_json(writer.run(prompt))
-        if progress:
-            progress("正在检查简历内容…")
-        review = reviewer.run(f"# 资料\n{bundle}\n# 岗位\n{job}\n# 申请包与证据\n{application}\n# 简历\n{plan.model_dump_json()}")
-        verdict = parse_verdict(review)
-        preference_issues = resume_preference_issues(plan, preferences, job)
-        if preference_issues:
-            verdict["pass"] = False
-            verdict["violations"] = [*verdict.get("violations", []), "固定偏好"]
-            review += "\n固定偏好检查：\n" + "\n".join(preference_issues)
-        trace.emit("resume.review", round=round_no + 1, **verdict)
-        prompt = base_prompt + f"\n# 上一稿\n{plan.model_dump_json()}\n# 审查意见\n{review}" + layout_feedback
-        if not verdict["pass"]:
-            continue
-        if progress:
-            progress("正在检查简历是否写满一页…")
-        trial = trace.run_dir / trace.run_id / "layout" / f"round-{round_no + 1}"
-        layout = fit_resume_layout(plan, trial, tools.get("browser_channel", "msedge"))
-        trace.emit("resume.layout", round=round_no + 1, **layout)
-        if (MIN_FILL_PERCENT <= layout["fill_percent"] <= MAX_FILL_PERCENT
-                and not layout["horizontal_overflow"] and layout["min_font_pt"] >= 9):
-            break
-        if progress:
-            progress("正在根据实际版面调整简历内容…")
-        layout_feedback = (f"\n# 最近通过事实审查稿件的实际排版\n{json.dumps(layout, ensure_ascii=False)}\n"
-                   "正文占用必须达到可用高度的95%至100%，目标97%至99%，保持最小字号9pt。"
-                   "根据测得的占用比例调整正文长度。占用不足时，充分展开现有证据中的"
-                   "关键设计、实现过程、具体问题和验证结果，保持内容与岗位相关；"
-                   "超出页面时精简重复措辞。每条事实均需有输入资料支持。")
-        prompt = base_prompt + f"\n# 上一稿\n{plan.model_dump_json()}\n# 审查意见\n{review}" + layout_feedback
-    else:
-        raise ValueError("简历在内容与单页占用检查后仍未达标，请调整相关经历或修改要求")
-    return render_resume(plan, output, tools, progress, body_font_pt=layout["body_font_pt"])
 
 
 def write_resume_html(plan: ResumePlan, output: Path, body_font_pt: float = 10.5,
@@ -211,7 +113,7 @@ def fit_resume_layout(plan: ResumePlan, root: Path, browser_channel: str,
                       render_source: tuple[str, dict] | None = None) -> dict:
     layouts = []
     html = write_resume_html(plan, root / "measurement", body_font_pt=10.5, render_source=render_source)
-    with sync_playwright() as playwright:
+    with RENDER_BROWSERS, sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=browser_channel, headless=True)
         try:
             page = browser.new_page(viewport={"width": 718, "height": 1066}, locale="zh-CN")
@@ -269,7 +171,7 @@ def render_resume(plan: ResumePlan, output: Path, tools: dict,
 
 def export_resume_pdf(html: Path, pdf: Path | None, browser_channel: str = "msedge", *, enforce_layout: bool = True) -> dict:
     errors = []
-    with sync_playwright() as playwright, closing(playwright.chromium.launch(channel=browser_channel, headless=True)) as browser:
+    with RENDER_BROWSERS, sync_playwright() as playwright, closing(playwright.chromium.launch(channel=browser_channel, headless=True)) as browser:
         page = browser.new_page(viewport={"width": 718, "height": 1066}, locale="zh-CN")
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(browser_file_uri(html), wait_until="load")
@@ -325,7 +227,8 @@ def verify_resume_pdf(plan: ResumePlan, pdf: Path) -> dict:
     expected += [project.name for project in plan.projects]
     expected += [f"GPA：{item.gpa}" for item in plan.education if item.gpa]
     expected += [bullet for project in plan.projects for bullet in project.bullets] + plan.awards + plan.skills
-    required_links = {plan.github} | {item.link for item in plan.projects if item.link}
+    expected += [term for project in plan.projects for term in project.tech_stack]
+    required_links = {link for link in [plan.github, *(item.link for item in plan.projects)] if link}
     return verify_pdf_content(pdf, expected, required_links)
 
 

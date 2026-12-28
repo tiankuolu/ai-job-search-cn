@@ -5,8 +5,9 @@ import re
 from pathlib import Path
 
 from ..prompts import load_prompt
-from ..runtime import Agent, LLMClient
+from ..runtime import LLMClient
 from ..runtime.trace import Trace
+from ..runtime.completion import ModelCompletion
 from .common import ActionContext, RUNS_DIR
 from ..resume_sources import asu_guidance
 
@@ -88,14 +89,14 @@ def run_apply(
     if extra_rules:
         bundle += f"\n\n# 工作区最新确认规则（与旧档案冲突时优先采用）\n{extra_rules}"
 
-    writer = Agent(
+    writer = ModelCompletion(
         name="writer",
         system_prompt=load_prompt("writer"),
         client=client,
         trace=trace,
         task_id=ctx.job_key(job_file),
     )
-    reviewer = Agent(
+    reviewer = ModelCompletion(
         name="reviewer",
         system_prompt=load_prompt("reviewer"),
         client=client,

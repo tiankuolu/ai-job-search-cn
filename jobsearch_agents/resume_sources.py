@@ -94,6 +94,30 @@ def read_resume_profile(profile_dir: Path) -> dict[str, str]:
     }
 
 
+def source_facts(profile: dict) -> dict[str, str]:
+    facts = {}
+    for source in json.loads(profile["project_sources"]):
+        content = Path(source["path"]).read_text(encoding="utf-8")
+        if hashlib.sha256(content.encode()).hexdigest() != source["sha256"]:
+            raise ValueError("读取过程中项目事实资料发生变化")
+        lines = content.splitlines(keepends=True)
+        tokens = MarkdownIt().parse(content)
+        headings = [(token.map[0], tokens[index + 1].content)
+                    for index, token in enumerate(tokens) if token.type == "heading_open" and token.tag in {"h1", "h2"}]
+        sections = [(index, start, title.partition("：")[0].strip())
+                    for index, (start, title) in enumerate(headings)
+                    if title.startswith(source["id"] + "-")]
+        if not sections:
+            raise ValueError(f"项目档案没有稳定事实编号：{source['path']}")
+        preamble = "".join(lines[:sections[0][1]])
+        for index, start, identifier in sections:
+            end = headings[index + 1][0] if index + 1 < len(headings) else len(lines)
+            facts[identifier] = preamble + "".join(lines[start:end])
+    if not facts:
+        raise ValueError("项目档案没有稳定事实编号")
+    return facts
+
+
 ASU_FILES = (
     "skills/great-resume/SKILL.md",
     "skills/great-resume/references/claim-evidence-ledger.md",
@@ -112,7 +136,7 @@ RESUME_POLICY = """
 项目正文按 JD 的职责与技术要求重新组织，直接写关键设计、本人行动与可验证成果。
 采用积极、有力的经历表达，充分展开已有能力；实验规模与配置融入成果句，来源与归属记录保存在内部证据。
 项目档案提供事实依据；写作时选取相关事实形成当前岗位的项目要点。
-用户已确认的通用技能直接使用；竞赛与语言使用 preferences.md 中固定内容和顺序。
+用户已确认的通用技能直接使用；获奖与语言使用 preferences.md 中固定内容和顺序。
 遵循 resume.jd_required_experiences，只有 JD 明确提到指定关键词时，简历才可以出现对应经历及相关技能。
 完成 great-resume 的经历改写和证据审查，再由 make-resume 制作可编辑 HTML 与 PDF。
 使用完整自然的中文词语，项目名称和正文省略个人项目、独立开发、独立完成等角色标签。

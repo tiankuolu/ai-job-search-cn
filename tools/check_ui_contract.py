@@ -46,7 +46,7 @@ def inspect(root: Path, app: str) -> dict:
     files = {}
     for name in FILES:
         path = style_dir / name
-        files[name] = digest(path.read_text(encoding="utf-8").encode("utf-8"))
+        files[name] = digest(path.read_bytes())
     defined = set()
     for name in FILES:
         defined.update(css_classes(style_dir / name))
@@ -79,7 +79,7 @@ def app_id(root: Path) -> str:
         return "paper"
     if name == "trip-planner-main":
         return "trip"
-    if name == "ai-job-search-cn":
+    if name == "ai-job-search-cn" or (root / "jobsearch_agents" / "web.py").is_file():
         return "job"
     raise SystemExit(f"无法从目录名判断应用：{name}")
 

@@ -1,7 +1,6 @@
 import os
+import re
 from pathlib import Path
-
-from pathvalidate import sanitize_filename
 
 
 def filesystem_path(path: Path) -> Path:
@@ -24,7 +23,22 @@ def browser_file_uri(path: Path) -> str:
     return native_path(path).as_uri()
 
 
+def formal_pdf_filename(title: str, profile: str) -> str:
+    from pathvalidate import sanitize_filename
+
+    name = re.search(r"(?m)^- 姓名[：:][ \t]*(\S+)", profile)
+    if not name or not (title or "").strip():
+        raise ValueError("请在个人资料中填写姓名，并确认职位名称")
+    filename = f"{title.strip()}-{name[1]}.pdf"
+    clean = sanitize_filename(filename, replacement_text="_", platform="Windows")
+    if not clean.endswith(f"-{name[1]}.pdf"):
+        raise ValueError("PDF 文件名过长或个人信息含非法字符，请核对后重试")
+    return clean
+
+
 def resume_filename(company: str | None, title: str, suffix: str) -> str:
+    from pathvalidate import sanitize_filename
+
     company = (company or "").strip()
     if company in {"公司未注明", "用户提供的岗位正文未注明"}:
         company = ""

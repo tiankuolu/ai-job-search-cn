@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "verified_on": "2026-12-28",
+  "projects": [
+    { "id": "PAGE", "file": "问页.md" },
+    { "id": "QUEUE", "file": "轻舟.md" }
+  ]
+}

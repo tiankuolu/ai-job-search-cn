@@ -59,7 +59,11 @@ class TestSpawnTool(unittest.TestCase):
         orchestrator, child_client, _ = _spawn_setup("ok")
         orchestrator.run("派发")
         system_msg = child_client.calls[0]["messages"][0]
-        self.assertEqual(system_msg["content"], "s")
+        self.assertEqual(system_msg["role"], "system")
+        self.assertRegex(system_msg["content"], (
+            r"^s\n\n当前日期（Asia/Shanghai）：\d{4}-\d{2}-\d{2}。"
+            r"产物中的生成日期使用当前日期，岗位原文的保存日期单独保留。$"
+        ))
         # 子 agent 的消息只有 system + 自己的 task，共 2 条
         self.assertEqual(len(child_client.calls[0]["messages"]), 2)
 

@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
@@ -74,23 +75,16 @@ class TestInterview(unittest.TestCase):
         return profile
 
     def test_storybank(self):
-        import tempfile
-
-        from jobsearch_agents.actions.interview import STORYBANK, INTERVIEW_DIR, PRACTICE_DIR
+        import jobsearch_agents.actions.interview as iv
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             profile = self._profile(tmp_path)
-            original_dir = INTERVIEW_DIR
-            import jobsearch_agents.actions.interview as iv
-            iv.INTERVIEW_DIR = tmp_path
-            iv.STORYBANK = tmp_path / "storybank.md"
-            iv.PRACTICE_DIR = tmp_path / "practice"
-            iv.PRACTICE_LOG = tmp_path / "log.md"
-            original_runs = iv.RUNS_DIR
-            iv.RUNS_DIR = tmp_path / "runs"
-            ctx_repo = tmp_path
-            try:
+            with patch.multiple(
+                iv, PROFILE_DIR=profile, INTERVIEW_DIR=tmp_path, STORYBANK=tmp_path / "storybank.md",
+                PRACTICE_DIR=tmp_path / "practice", PRACTICE_LOG=tmp_path / "log.md",
+                RUNS_DIR=tmp_path / "runs",
+            ):
                 client = ScriptedLLMClient([make_text_response("故事库内容\n<STORYBANK_OK>")])
                 result = run_storybank(client)
                 self.assertTrue(iv.STORYBANK.exists())
@@ -115,10 +109,6 @@ class TestInterview(unittest.TestCase):
                 result = grade_practice(client3, sheet, answers)
                 self.assertEqual(result["score"], 7.5)
                 self.assertTrue(iv.PRACTICE_LOG.exists())
-            finally:
-                iv.INTERVIEW_DIR = original_dir
-                iv.STORYBANK = original_dir / "storybank.md" if False else iv.STORYBANK
-                iv.RUNS_DIR = original_runs
 
     def test_storybank_requires_profile(self):
         import tempfile

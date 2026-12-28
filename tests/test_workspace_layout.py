@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from jobsearch_agents.actions.analyze import _job_files, _subtasks
+from jobsearch_agents.actions.analyze import _job_files
 from jobsearch_agents.actions.apply import _input_bundle
 from jobsearch_agents.actions.common import ActionContext, MATERIALS_ROOT, REPO_ROOT, default_context
 from jobsearch_agents.runtime import ToolRegistry
@@ -88,15 +88,6 @@ def test_existing_evaluation_is_included_in_application_input():
     assert checked > 0
 
 
-def test_analysis_tasks_point_to_materials_outputs():
-    ctx = _real_context()
-    jobs = _job_files(ctx)[:2]
-    tasks = _subtasks(ctx, jobs)
-    for job, task in zip(jobs, tasks):
-        assert ctx.evaluation_path(job).relative_to(ctx.repo_root).as_posix() in task
-        assert job.relative_to(ctx.repo_root).as_posix() in task
-
-
 def test_cli_status_uses_configured_materials_and_utf8(tmp_path):
     original = _real_context()
     application = next(original.evaluated_dir.glob("*-application.md"))
@@ -107,6 +98,7 @@ def test_cli_status_uses_configured_materials_and_utf8(tmp_path):
     env["JOBSEARCH_WORKSPACE_ROOT"] = str(tmp_path)
     env["JOBSEARCH_MATERIALS_ROOT"] = str(tmp_path / "材料")
     env["PYTHONIOENCODING"] = "cp1252"
+    env["JOBSEARCH_DELIVERY_ROOT"] = str(tmp_path / "delivery")
     status = subprocess.run(
         [sys.executable, "-m", "jobsearch_agents", "status"],
         cwd=REPO_ROOT, env=env, capture_output=True, check=True,

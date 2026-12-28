@@ -18,7 +18,7 @@
 
 教育信息保留固定学校名称和 GPA，技能与项目顺序服从 JD。省略经历性质标签。项目时间没有依据时直接省略。没有真实照片时省略照片区域。正文、链接与联系方式均可编辑，HTML 自包含，资源保存在文件内。
 
-preferences.md 的 YAML 元数据 resume.required_skills 指定必须保留的技能表述，resume.skill_categories 指定需要分别列出的技能类别，resume.fixed_awards 指定竞赛与语言的固定条目及顺序，resume.jd_required_experiences 指定需要 JD 明确提及才能使用的经历与技能。模型输出后逐项检查，未符合偏好时进入修改与审查循环，再测量实际页面占用。
+preferences.md 的 YAML 元数据 resume.required_skills 指定必须保留的技能表述，resume.skill_categories 指定需要分别列出的技能类别，resume.fixed_awards 指定获奖与语言的固定条目及顺序，resume.jd_required_experiences 指定需要 JD 明确提及才能使用的经历与技能。模型输出后逐项检查，未符合偏好时进入修改与审查循环，再测量实际页面占用。
 
 所有用户资料只保存在材料目录或被忽略的 runs/、.artifacts/。模板母版保持通用。已有岗位文件保护当前内容；比较任务生成单独命名的目录或文件。
 

@@ -2,11 +2,11 @@ import asyncio
 import hashlib
 import json
 import shutil
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import RLock
+from threading import Event, RLock, Thread
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -25,6 +25,8 @@ from .config import LLMConfig
 from .runtime import OpenAICompatClient
 from .runtime.trace import Trace
 from .delivery import DeliveryService
+from .delivery.attachments import monitor
+from .delivery.concurrency import TaskExecutor
 from .delivery.routes import router as delivery_router
 
 TERMINAL = {"completed", "failed", "review_required", "interrupted", "recorded"}
@@ -63,7 +65,6 @@ def documents(ctx: ActionContext, path: Path) -> list[dict]:
 class RunRequest(BaseModel):
     action: Literal["analyze", "apply", "rank", "interview"]
     job_ids: list[str] = Field(default_factory=list)
-    max_workers: int = Field(default=4, ge=1, le=8)
     revision: str = ""
     base_run_id: str = ""
 
@@ -78,7 +79,7 @@ class RunStore:
         self.records: dict[str, dict] = {}
         self.traces: dict[str, Trace] = {}
         self.events: dict[str, list[dict]] = {}
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="jobsearch-web")
+        self.executor = TaskExecutor("jobsearch-web")
         self.delivery = None
         for path in self.web_root.glob("*/manifest.json"):
             record = json.loads(path.read_text(encoding="utf-8"))
@@ -102,15 +103,25 @@ class RunStore:
     def persist(self, run_id: str) -> None:
         write_json(self.web_root / run_id / "manifest.json", self.records[run_id])
 
+    def busy_jobs(self) -> set[str]:
+        # 活动运行与活动任务占用的岗位，任务岗位按保存的 JD 路径换算
+        identifiers = {job["id"] for record in self.records.values() if record["status"] not in TERMINAL for job in record["jobs"]}
+        if self.delivery is None:
+            return identifiers
+        jobs = {job["id"]: job for job in self.delivery.list("jobs")}
+        for task in self.delivery.list("tasks"):
+            if task["status"] in {"queued", "running"}:
+                identifiers.update(job_id(Path(jobs[identifier]["jd_path"])) for identifier in self.delivery.task_jobs(task)
+                                   if identifier in jobs and jobs[identifier].get("jd_path"))
+        return identifiers
+
     def submit(self, request: RunRequest, paths: list[Path]) -> dict:
-        config = LLMConfig().require()
+        config = LLMConfig(self.delivery.root if self.delivery else None).require()
         self.ctx.read_profile()
         client = OpenAICompatClient(config)
         with self.lock:
-            if self.delivery is not None and any(task["status"] in {"queued", "running"} for task in self.delivery.list("tasks")):
-                raise HTTPException(409, "搜索与投递正在执行，请等待任务结束。")
-            if any(record["status"] not in TERMINAL for record in self.records.values()):
-                raise HTTPException(409, "已有任务正在执行，请等待任务结束。")
+            if {job_id(path) for path in paths} & self.busy_jobs():
+                raise HTTPException(409, "该岗位正在执行任务，请等待完成。")
             trace = Trace(self.root, request.action, event_sink=self.append)
             run_id = trace.run_id
             (self.web_root / run_id).mkdir()
@@ -135,7 +146,7 @@ class RunStore:
             self.persist(trace.run_id)
         trace.emit("run.started", action=request.action)
         if request.action == "analyze":
-            result = run_analyze(client, self.ctx, max_workers=request.max_workers, job_files=paths, trace=trace)
+            result = run_analyze(client, self.ctx, job_files=paths, trace=trace, store=self.delivery)
             outputs = [self.ctx.evaluation_path(path) for path in paths]
         elif request.action == "apply":
             base_draft = ""
@@ -152,7 +163,7 @@ class RunStore:
             result = run_interview(client, self.ctx, paths[0], trace=trace)
             outputs = [self.ctx.repo_root / result["output_file"]]
         else:
-            result = run_rank(client, self.ctx, trace=trace)
+            result = run_rank(client, self.ctx, trace=trace, store=self.delivery)
             outputs = [self.ctx.repo_root / result["output_file"]]
         result.pop("trace_obj", None)
         artifact_dir = self.web_root / trace.run_id / "artifacts"
@@ -243,14 +254,21 @@ class RunStore:
 def create_app(ctx: ActionContext | None = None, runs_dir: Path | None = None) -> FastAPI:
     context = ctx or default_context()
     store = RunStore(runs_dir or RUNS_DIR, context)
-    delivery = DeliveryService(context, (runs_dir or RUNS_DIR) / "delivery")
+    delivery = DeliveryService(context, runs_dir / "delivery" if runs_dir else None)
     delivery.lock = store.lock
     delivery.other_busy = lambda: any(record["status"] not in TERMINAL for record in store.records.values())
     store.delivery = delivery
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        yield
+        stop = Event()
+        watcher = Thread(target=monitor, args=(delivery, stop), daemon=True)
+        watcher.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            watcher.join(timeout=5)
         store.executor.shutdown(wait=True)
         delivery.executor.shutdown(wait=True)
         delivery.url_importer.close()
@@ -259,6 +277,8 @@ def create_app(ctx: ActionContext | None = None, runs_dir: Path | None = None) -
     app.state.store = store
     app.state.delivery = delivery
     app.include_router(delivery_router(delivery))
+    from .delivery.model_routes import router as model_settings_router
+    app.include_router(model_settings_router(delivery.root))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
     @app.middleware("http")
@@ -278,8 +298,12 @@ def create_app(ctx: ActionContext | None = None, runs_dir: Path | None = None) -
 
     @app.get("/api/meta")
     def meta():
-        config = LLMConfig()
-        missing = [key for key, value in {"JOBSEARCH_LLM_BASE_URL": config.base_url, "JOBSEARCH_LLM_MODEL": config.model, "JOBSEARCH_LLM_API_KEY": config.api_key}.items() if not value]
+        config = LLMConfig(delivery.root)
+        try:
+            config.require()
+            missing = []
+        except RuntimeError as error:
+            missing = [str(error)]
         return {"model": config.model, "configured": not missing, "missing": missing,
                 "workspace": str(context.data_root), "actions": ["analyze", "apply", "rank", "interview"]}
 
@@ -312,9 +336,10 @@ def create_app(ctx: ActionContext | None = None, runs_dir: Path | None = None) -
             raise HTTPException(422, "请选择需要分析的岗位。")
         if body.action in {"apply", "interview"} and len(paths) != 1:
             raise HTTPException(422, "该任务需要选择一个岗位。")
-        config = LLMConfig()
-        if not all((config.base_url, config.model, config.api_key)):
-            raise HTTPException(503, "模型配置缺失，请设置 JOBSEARCH_LLM_BASE_URL、JOBSEARCH_LLM_MODEL 和 JOBSEARCH_LLM_API_KEY 后重新启动服务。")
+        try:
+            LLMConfig(delivery.root).require()
+        except RuntimeError as error:
+            raise HTTPException(503, str(error)) from error
         if body.action == "rank" and not any(context.evaluation_path(path).is_file() for path in known.values()):
             raise HTTPException(422, "当前没有评估报告，请先完成岗位分析。")
         return store.submit(body, paths)
@@ -359,4 +384,4 @@ def create_app(ctx: ActionContext | None = None, runs_dir: Path | None = None) -
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(create_app(), host="127.0.0.1", port=8765)
+    uvicorn.run(create_app(), host="127.0.0.1", port=8765, access_log=False)

@@ -10,8 +10,9 @@ import trafilatura
 from bs4 import BeautifulSoup
 
 from ..prompts import load_prompt
-from ..runtime import Agent, LLMClient
+from ..runtime import LLMClient
 from ..runtime.trace import Trace
+from ..runtime.completion import ModelCompletion
 from .common import ActionContext, RUNS_DIR
 
 QUERIES = [
@@ -166,7 +167,7 @@ def run_research(client: LLMClient, ctx: ActionContext, job_file: Path) -> dict:
 
     material, sources = build_research_material(company, role)
     trace = Trace(RUNS_DIR, "research")
-    agent = Agent(
+    agent = ModelCompletion(
         name="researcher",
         system_prompt=load_prompt("researcher"),
         client=client,

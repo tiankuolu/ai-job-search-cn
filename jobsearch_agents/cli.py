@@ -5,12 +5,12 @@ import json
 import sys
 from pathlib import Path
 
-from .actions import run_analyze, run_apply, run_interview, run_rank, run_setup
+from .actions import run_analyze, run_interview, run_rank, run_setup
 from .actions.interview import grade_practice, make_practice_sheet, run_storybank
 from .actions.common import WORKSPACE_ROOT, default_context
 from .actions.research import run_research
 from .actions.nowcoder import run_nowcoder_sweep
-from .actions.status import STAGES, STATUS_FILE, init_from_evaluated, render_table, set_stage
+from .actions.status import STAGES, init_from_evaluated, render_table
 from .runtime import OpenAICompatClient
 from .config import LLMConfig
 
@@ -19,12 +19,24 @@ def _client() -> OpenAICompatClient:
     return OpenAICompatClient(LLMConfig())
 
 
+def _delivery_task(service, action: str, data: dict) -> dict:
+    try:
+        queued = service.submit(action, data)
+    finally:
+        service.executor.shutdown(wait=True)
+    task = service.get("tasks", queued["id"])
+    if task["status"] != "completed":
+        raise SystemExit(task.get("error") or "任务未完成")
+    return task["result"]
+
+
+
 def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(
         prog="jobsearch_agents",
-        description="中国大陆求职多 agent 系统的命令行入口",
+        description="中国大陆求职工作台",
     )
     parser.add_argument(
         "--profile-dir",
@@ -37,8 +49,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("analyze", help="并行分析公司岗位目录和 inbox 中的岗位")
     sub.add_parser("rank", help="汇总排序全部评估报告")
 
-    p_apply = sub.add_parser("apply", help="为一个岗位生成申请材料（生成-审查循环）")
+    p_apply = sub.add_parser("apply", help="生成并保存一个可编辑的简历预览")
     p_apply.add_argument("job_file", type=Path)
+    p_confirm = sub.add_parser("confirm", help="确认当前预览并导出正式简历")
+    p_confirm.add_argument("package_id")
+    sub.add_parser("migrate", help="将已有 JD、简历版本和投递状态导入 SQLite")
 
     p_iv = sub.add_parser("interview", help="为一个岗位生成面试准备材料")
     p_iv.add_argument("job_file", type=Path)
@@ -71,15 +86,34 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     ctx = default_context(args.profile_dir)
 
-    if args.action == "status":
-        rows = init_from_evaluated(ctx.evaluated_dir, ctx.evaluated_dir / "delivery-status.csv")
-        print(render_table(rows))
-        print(f"\n状态表：{ctx.evaluated_dir / 'delivery-status.csv'}")
+    if args.action in {"migrate", "status", "status-set"}:
+        from .delivery.storage import WorkspaceStore, delivery_root
+
+        store = WorkspaceStore(delivery_root(ctx), ctx)
+        if args.action == "migrate":
+            print(json.dumps(store.migrate_saved_records(), ensure_ascii=False, indent=2))
+            return 0
+        store.import_application_status()
+        if args.action == "status":
+            csv_path = ctx.evaluated_dir / "delivery-status.csv"
+            for row in init_from_evaluated(ctx.evaluated_dir, csv_path):
+                store.import_application_row(row)
+            print(render_table(store.application_rows()))
+            print(f"\n状态表保存在 SQLite：{store.db}")
+            return 0
+        row = store.update_application(args.job_file, args.stage, note=args.note, applied=args.applied)
+        print(json.dumps(row, ensure_ascii=False, indent=2))
         return 0
 
-    if args.action == "status-set":
-        row = set_stage(args.job_file, args.stage, status_path=ctx.evaluated_dir / "delivery-status.csv", note=args.note, applied=args.applied)
-        print(json.dumps(row, ensure_ascii=False, indent=2))
+    if args.action == "confirm":
+        from .delivery import DeliveryService
+
+        service = DeliveryService(ctx, recover_tasks=False)
+        package = service.get("packages", args.package_id)
+        _delivery_task(service, "export", {"package_ids": [args.package_id],
+                                          "expected_revision": package.get("editor_revision", 0)})
+        confirmed = service.get("packages", args.package_id)
+        print(json.dumps({kind: confirmed[kind] for kind in ("html", "pdf", "image")}, ensure_ascii=False, indent=2))
         return 0
 
     if args.action == "research":
@@ -166,8 +200,15 @@ def main(argv: list[str] | None = None) -> int:
     if not job_file.is_absolute():
         job_file = WORKSPACE_ROOT / job_file
     if args.action == "apply":
-        client = OpenAICompatClient(LLMConfig())
-        result = run_apply(client, ctx, job_file)
+        from .delivery import DeliveryService
+
+        service = DeliveryService(ctx, recover_tasks=False)
+        job = service.import_job(job_file)
+        result = _delivery_task(service, "prepare", {"job_ids": [job["id"]]})
+        identifier = result["packages"][0]
+        result = {"package_id": identifier, "phase": "preview",
+                  "html_preview": service.get("packages", identifier)["html"],
+                  "ats": service.resume_score(identifier)}
     else:
         client = OpenAICompatClient(LLMConfig())
         result = run_interview(client, ctx, job_file)

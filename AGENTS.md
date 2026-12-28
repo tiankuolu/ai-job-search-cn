@@ -28,7 +28,7 @@ Python 入口为 `py -3.11 -m jobsearch_agents --help`，支持岗位搜索、�
 简历提升执行 `markets/china/resume-enhancement.md`，写作和审查自动读取 ASu 的 great-resume、make-resume 原始技能与证据、页面检查规范。制作使用 ASu 默认模板。`py -3.11 -m tools.make_resume --job <岗位JD路径> --output <新目录>` 生成可编辑 HTML、单页 PDF 和预览图，真实浏览器导出后检查文字、链接、页面占用和渲染效果。项目事实以档案为依据，身份与教育来自个人信息；档案更新时核查对应源码与真实记录。
 简历必须写满 A4 一页，正文占可用高度的 95% 至 100%，目标为 97% 至 99%，最小字号为 9pt。根据实际版面补充有事实依据的相关内容，经过内容审查与版面检查后交付。
 模型配置来自 `JOBSEARCH_LLM_BASE_URL`、`JOBSEARCH_LLM_MODEL`、`JOBSEARCH_LLM_API_KEY`。设置 `JOBSEARCH_DEEPSEEK_ENV_FILE` 时，从指定文件读取 `DEEPSEEK_BASE_URL` 与 `DEEPSEEK_API_KEY`。禁止输出密钥。
-不同岗位的分析、生成和导出默认三个任务并发，`JOBSEARCH_DELIVERY_CONCURRENCY` 可指定正整数。同一岗位操作互斥，招聘浏览器操作互斥；新增任务类型需要检查岗位和浏览器资源的保护规则。
+不同岗位的分析、生成和导出可并行执行，渲染浏览器最多同时打开四个会话。同一岗位操作互斥，招聘浏览器操作互斥。新增任务类型需要检查岗位和浏览器资源的保护规则。
 Codex、ZCode 使用 `.agents/skills/china-job-search/SKILL.md` 和 `markets/china/workflows/index.md`。
 工作流和 Python 提示词共同遵循根目录求职要求；修改规则时分别检查两处实际行为。
 

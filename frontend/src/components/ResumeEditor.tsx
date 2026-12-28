@@ -2,13 +2,12 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Check, CircleAlert, Expand, LoaderCircle, Minimize2 } from 'lucide-react';
 import { api } from '../types';
 
-export type ResumeEditorHandle = { flush: () => Promise<number> };
+export type ResumeEditorHandle = { flush: () => Promise<number>; highlight: (word: string) => void; restoreText: (from: string, to: string) => void };
 type EditorDocument = { document: string; revision: number; dirty: boolean };
 type Props = { packageId: string; readOnly: boolean; needsExport: boolean; onSaved: () => void; onUnsaved: (value: boolean) => void; onReady: (value: boolean) => void };
 
 export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ packageId, readOnly, needsExport, onSaved, onUnsaved, onReady }, ref) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const area = useRef<HTMLDivElement>(null);
   const callbacks = useRef({ onSaved, onUnsaved, onReady });
   callbacks.current = { onSaved, onUnsaved, onReady };
   const readOnlyRef = useRef(readOnly);
@@ -22,9 +21,22 @@ export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ pac
   const saving = useRef<Promise<void> | null>(null);
   const snapshot = useRef<{ resolve: (value: string) => void; requestId: string } | null>(null);
   const [document, setDocument] = useState('');
+  const [fields, setFields] = useState<Text[] | null>(null);
+  const template = useRef<HTMLTemplateElement | null>(null);
+  function toggleFields() {
+    if (fields) { template.current = null; setFields(null); return; }
+    const copy = window.document.createElement('template');
+    copy.innerHTML = content.current;
+    const walker = window.document.createTreeWalker(copy.content, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.textContent?.trim() && node.textContent.trim() !== '|') nodes.push(node as Text);
+    }
+    template.current = copy;
+    setFields(nodes);
+  }
   const [status, setStatus] = useState('正在加载简历…');
   const [error, setError] = useState('');
-  const [scale, setScale] = useState(1);
   const [height, setHeight] = useState(1123);
   const [expanded, setExpanded] = useState(false);
 
@@ -54,10 +66,13 @@ export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ pac
     } finally { saving.current = null; }
   }
 
-  useImperativeHandle(ref, () => ({ flush: async () => {
+  useImperativeHandle(ref, () => ({
+    highlight: (word: string) => post('resume.highlight', { word }),
+    restoreText: (from: string, to: string) => post('resume.restore', { from, to }),
+    flush: async () => {
     window.clearTimeout(timer.current);
     if (!loaded.current) throw new Error('简历尚未加载完成');
-    if (!readOnlyRef.current) {
+    if (!readOnlyRef.current && !template.current) {
       const current = await new Promise<string>((resolve, reject) => {
         const requestId = crypto.randomUUID();
         const timeout = window.setTimeout(() => { snapshot.current = null; reject(new Error('无法读取当前简历内容，请重新打开简历')); }, 5000);
@@ -105,7 +120,12 @@ export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ pac
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => { void drain().catch(reason => setError((reason as Error).message)); }, 500);
       }
-      if (message.type === 'resume.height' && Number.isFinite(message.height)) setHeight(Math.max(1123, Math.min(message.height, 12000)));
+      if (message.type === 'resume.height' && Number.isFinite(message.height) && message.height > 0) {
+        setHeight(Math.min(message.height, 12000));
+      }
+      if (message.type === 'resume.restore-unavailable') {
+        setError('该句已修改或出现多次，请在正文中手动调整。');
+      }
       const pendingSnapshot = snapshot.current;
       if (message.type === 'resume.snapshot' && pendingSnapshot && message.requestId === pendingSnapshot.requestId && typeof message.content === 'string') {
         pendingSnapshot.resolve(message.content); snapshot.current = null;
@@ -119,21 +139,28 @@ export default forwardRef<ResumeEditorHandle, Props>(function ResumeEditor({ pac
   useEffect(() => {
     if (!needsExport && loaded.current && content.current === saved.current) setStatus(version.current > 0 ? '修改已导出' : '点击文字即可编辑');
   }, [needsExport]);
-  useEffect(() => {
-    const observer = new ResizeObserver(entries => {
-      const width = entries[0].contentRect.width;
-      setScale(Math.min(1, Math.max(0.1, width / 794)));
-    });
-    if (area.current) observer.observe(area.current);
-    return () => observer.disconnect();
-  }, [expanded]);
 
   return <div className={`resume-editor ${expanded ? 'expanded' : ''}`}>
     <div className="resume-editor-toolbar"><span role="status">{error ? <CircleAlert size={13} /> : status.includes('正在') ? <LoaderCircle className="spin" size={13} /> : <Check size={13} />}{readOnly && loaded.current ? '查看简历' : status}</span><button onClick={() => setExpanded(value => !value)}>{expanded ? <Minimize2 size={14} /> : <Expand size={14} />}{expanded ? '收起编辑' : '放大编辑'}</button></div>
     {error && <p className="editor-error" role="alert">{error}</p>}
-    <div className="resume-editor-area" ref={area}>
-      <div className="resume-editor-paper" style={{ height: height * scale }}>
-        {document && <iframe ref={frame} title="可编辑简历" sandbox="allow-scripts" srcDoc={document} style={{ width: 794, height, transform: `scale(${scale})` }} />}
+    {!readOnly && document && <button className="workspace-secondary" onClick={toggleFields}>{fields ? '返回排版预览' : '分段编辑'}</button>}
+    <div className="resume-editor-area">
+      {fields && <div className="resume-fields">{fields.map((node, i) =>
+        <textarea key={i} aria-label={`简历文本 ${i + 1}`} readOnly={readOnly} defaultValue={node.data}
+          rows={Math.max(1, Math.ceil(node.data.length / 24))}
+          onChange={event => {
+            node.data = event.target.value;
+            if (node.parentElement?.matches('a[href^="mailto:"]')) node.parentElement.setAttribute('href', 'mailto:' + node.data.trim());
+            content.current = template.current!.innerHTML;
+            post('resume.fields', { content: content.current });
+            callbacks.current.onUnsaved(content.current !== saved.current);
+            setStatus('正在保存修改…');
+            window.clearTimeout(timer.current);
+            timer.current = window.setTimeout(() => { void drain().catch(() => {}); }, 500);
+          }} />
+      )}</div>}
+      <div hidden={!!fields} className="resume-editor-paper" style={{ height }}>
+        {document && <iframe ref={frame} title="可编辑简历" sandbox="allow-scripts" srcDoc={document} style={{ width: '100%', height }} />}
       </div>
     </div>
   </div>;

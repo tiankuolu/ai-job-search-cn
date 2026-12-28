@@ -106,7 +106,7 @@ def prepare_reviews(output: Path) -> dict:
     (output / "fact-sources.json").write_text(json.dumps(sources, ensure_ascii=False, indent=2), encoding="utf-8")
     trace_path = REPO_ROOT / ".artifacts/resume-speed-comparison-20261031/samples/acaea5439b835d4eb614afa7-2-optimized"
     trace = json.loads(next(trace_path.glob("comparison-*.json")).read_text(encoding="utf-8"))
-    experiment_profile = context.__class__(Path(r"D:\work"), REPO_ROOT / ".artifacts/resume-speed-comparison-20261031/profile").read_resume_profile()
+    experiment_profile = context.__class__(context.repo_root, REPO_ROOT / ".artifacts/resume-speed-comparison-20261031/profile").read_resume_profile()
     preferences = ResumePreferences.model_validate_json(experiment_profile["resume_preferences"])
     before = initial_draft(trace["calls"][0]["response"]["content"], preferences, experiment_profile, "Harness算法实习生")
     after = apply_draft_patch(before, DraftPatch.model_validate_json(trace["calls"][2]["response"]["content"]))

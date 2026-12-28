@@ -38,6 +38,10 @@ class OpenAICompatClient:
         self.model = str(config.model)
         # 超时可配置：本地 CPU 推理的端点单次生成可能超过默认 180 秒
         timeout_seconds = float(os.environ.get("JOBSEARCH_LLM_TIMEOUT", "180"))
+        self.timeout = timeout_seconds
+        self._client = None
+        if config.provider in {"ollama", "anthropic", "chatgpt"}:
+            return
         max_retries = int(os.environ.get("JOBSEARCH_LLM_MAX_RETRIES", "2"))
         # Windows 系统代理（注册表级）会把 localhost 请求劫持到代理软件再返回 502，
         # 本地端点必须绕过系统代理；云端端点保持默认（尊重用户代理配置）。
@@ -47,18 +51,32 @@ class OpenAICompatClient:
             http_client = httpx.Client(trust_env=False, timeout=timeout_seconds)
         self._client = OpenAI(
             base_url=base,
-            api_key=config.api_key,
+            api_key=config.api_key or "local-no-key",
             timeout=timeout_seconds,
             max_retries=max_retries,
             http_client=http_client,
         )
 
     def chat(self, messages: list, tools: list) -> dict:
+        if self._client is None:
+            from .provider_calls import complete
+
+            return complete(self.config, messages, tools, self.response_format, self.timeout)
         options = {"response_format": self.response_format} if self.response_format else {}
-        if self.config.reasoning_effort:
-            options["reasoning_effort"] = self.config.reasoning_effort
-        if self.config.thinking_mode:
-            options["extra_body"] = {"thinking": {"type": self.config.thinking_mode}}
+        provider = self.config.provider
+        effort = self.config.reasoning_effort
+        thinking = self.config.thinking_mode
+        if provider == "deepseek" and self.response_format:
+            from .provider_calls import json_instructions
+
+            messages = json_instructions(messages, self.response_format)
+            options["response_format"] = {"type": "json_object"}
+        if effort and provider not in {"qwen"}:
+            options["reasoning_effort"] = "xhigh" if provider == "openai" and effort == "max" else effort
+        if thinking and provider in {"environment", "deepseek"}:
+            options["extra_body"] = {"thinking": {"type": thinking}}
+        elif thinking and provider == "qwen":
+            options["extra_body"] = {"enable_thinking": thinking == "enabled"}
         response = self._client.chat.completions.create(
             model=self.model,
             messages=messages,
@@ -81,8 +99,8 @@ class OpenAICompatClient:
     def with_generation_options(self, effort: str | None, thinking_mode: str | None) -> "OpenAICompatClient":
         if (effort is None or effort == self.config.reasoning_effort) and (thinking_mode is None or thinking_mode == self.config.thinking_mode):
             return self
-        if effort is not None and effort not in {"low", "high", "max"}:
-            raise ValueError("推理强度必须为 low、high 或 max")
+        if effort is not None and effort not in {"low", "medium", "high", "max"}:
+            raise ValueError("推理强度必须为 low、medium、high 或 max")
         if thinking_mode is not None and thinking_mode not in {"enabled", "disabled"}:
             raise ValueError("思考模式必须为 enabled 或 disabled")
         config = copy(self.config)

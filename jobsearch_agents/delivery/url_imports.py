@@ -12,6 +12,47 @@ from pydantic import HttpUrl, TypeAdapter
 from .imports import JobFields, structure_job
 
 
+JOB_STATES = {"招聘中", "最新", "职位已关闭", "职位已下线", "职位已暂停", "职位已停止招聘", "该职位已关闭", "该职位已下线"}
+JOB_SALARY = re.compile(r"\s+(?P<salary>(?:\d+(?:\.\d+)?\s*[-–—~至]\s*\d+(?:\.\d+)?(?:元(?:/天|/月)?|[kK](?:[·×x]\d+薪)?)|\d+元/天|\*+\s*[-–—]\s*\*+元|面议))\s*$")
+
+
+def boss_job_heading(detail: dict) -> tuple[str, str, str, str]:
+    lines = [line.strip() for line in detail["text"].splitlines() if line.strip()]
+    first_section = next((index for index, line in enumerate(lines) if line in {"公司基本信息", "职位描述"}), len(lines))
+    for index, status in enumerate(lines[:first_section - 1]):
+        if status not in JOB_STATES:
+            continue
+        heading = lines[index + 1]
+        summary = lines[index + 2] if index + 2 < first_section else ""
+        salary = JOB_SALARY.search(heading)
+        if not salary and not re.search(r"天/周|个月|经验|学历|大专|本科|硕士|博士|应届|不限|实习", summary):
+            break
+        title = heading[:salary.start()].strip() if salary else heading
+        if title and title not in JOB_STATES:
+            actions = "\n".join(lines[index + 2:first_section])
+            if status == "最新":
+                if not re.search(r"立即沟通|继续沟通", actions):
+                    break
+                status = "招聘中"
+            metadata = "\n".join(filter(None, (salary["salary"] if salary else "", summary)))
+            return title, status, metadata, actions
+        break
+    raise ValueError("BOSS 岗位详情页未显示可核实的岗位名称，请检查页面")
+
+
+def boss_job_document(detail: dict, url: str) -> tuple[str, dict]:
+    description = detail["description"].strip()
+    title, _, metadata, _ = boss_job_heading(detail)
+    if not description:
+        raise ValueError("BOSS 岗位详情页未显示职位描述，请检查页面")
+    lines = [line.strip() for line in detail["text"].splitlines() if line.strip()]
+    company = next((line for label, line in zip(lines, lines[1:]) if label == "公司基本信息"), "")
+    city = next((line for label, line in zip(lines, lines[1:]) if label == "工作地址"), "")
+    fields = JobFields(company=company[:200], title=title[:200], city=city[:100],
+                       url=url, platform="boss", responsibilities="", requirements="", bonus="", details="")
+    return "\n\n".join(filter(None, (metadata, description))), fields.model_dump(mode="json")
+
+
 class URLJobImporter:
     def __init__(self, root: Path, bridge):
         self.root = root
@@ -109,7 +150,8 @@ class URLJobImporter:
                 if not status["logged_in"]:
                     return {"status": "login_required", "message": "请先登录 BOSS直聘，再解析完整岗位。", "platform": "boss"}
                 detail = bridge.call("POST", "detail", {"url": url})
-                document = {"description": detail["text"], "source_json": detail}
+                description, fields = boss_job_document(detail, url)
+                document = {"description": description, "source_json": detail}
             else:
                 document = self.executor.submit(self.read_browser, url).result()
                 if document["status"] == "login_required":
@@ -123,7 +165,7 @@ class URLJobImporter:
             (directory / "source.json").write_text(json.dumps(document["source_json"], ensure_ascii=False, indent=2), encoding="utf-8")
         (directory / "source.md").write_text(document["description"], encoding="utf-8")
         (directory / "source-url.json").write_text(json.dumps({"url": url}, ensure_ascii=False), encoding="utf-8")
-        if parsed.hostname != "job.xiaohongshu.com":
+        if platform != "boss" and parsed.hostname != "job.xiaohongshu.com":
             fields = structure_job(f"岗位链接：{url}\n\n{document['description']}", self.root)
             fields.update(url=url, platform=platform)
             if not fields["title"].strip() or not any(fields[key].strip() for key in ("responsibilities", "requirements")):

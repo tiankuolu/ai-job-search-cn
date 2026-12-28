@@ -3,8 +3,9 @@
 import re
 from pathlib import Path
 
-from ..runtime import Agent, LLMClient
+from ..runtime import LLMClient
 from ..runtime.trace import Trace
+from ..runtime.completion import ModelCompletion
 from .common import ActionContext, REPO_ROOT, RUNS_DIR
 
 SETUP_PROMPT = (
@@ -30,7 +31,7 @@ def run_setup(
             raise FileExistsError(f"个人资料已存在：{target}，请明确指定需要更新的内容")
 
     trace = Trace(RUNS_DIR, "setup")
-    agent = Agent(
+    agent = ModelCompletion(
         name="setup",
         system_prompt=SETUP_PROMPT,
         client=client,
@@ -62,16 +63,19 @@ def run_setup(
         if name not in templates:
             raise ValueError(f"模型输出了未知资料文件：{name}")
 
+    def display_path(path: Path) -> str:
+        return str(path.relative_to(ctx.repo_root) if path.is_relative_to(ctx.repo_root) else path)
+
     written = []
     for name, lines in sections.items():
         out = target_dir / name
-        out.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
-        written.append(str(out.relative_to(ctx.repo_root)))
+        with out.open("x", encoding="utf-8") as target:
+            target.write("\n".join(lines).strip() + "\n")
+        written.append(display_path(out))
 
-    trace.save()
     return {
         "written": written,
-        "profile_dir": str(target_dir.relative_to(ctx.repo_root)),
+        "profile_dir": display_path(target_dir),
         "trace": str(trace.save()),
         "trace_obj": trace,
     }

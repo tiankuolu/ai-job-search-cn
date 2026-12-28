@@ -41,7 +41,7 @@ def test_actual_successful_patch_reconstructs_the_exported_resume():
     experiment = REPO_ROOT / ".artifacts/resume-speed-comparison-20261031"
     directory = experiment / "samples/acaea5439b835d4eb614afa7-2-optimized"
     trace = json.loads(next(directory.glob("comparison-*.json")).read_text(encoding="utf-8"))
-    profile = ActionContext(Path(r"D:\work"), experiment / "profile").read_resume_profile()
+    profile = ActionContext(experiment, experiment / "profile").read_resume_profile()
     preferences = ResumePreferences.model_validate_json(profile["resume_preferences"])
     original = initial_draft(trace["calls"][0]["response"]["content"], preferences, profile, "Harness算法实习生")
     patch = DraftPatch.model_validate_json(trace["calls"][2]["response"]["content"])

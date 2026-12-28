@@ -6,8 +6,9 @@ from datetime import date
 from pathlib import Path
 
 from ..prompts import load_prompt
-from ..runtime import Agent, LLMClient
+from ..runtime import LLMClient
 from ..runtime.trace import Trace
+from ..runtime.completion import ModelCompletion
 from .common import PROFILE_DIR, MATERIALS_ROOT, EVALUATED_DIR, RUNS_DIR, default_context
 
 INTERVIEW_DIR = MATERIALS_ROOT / "面试准备"
@@ -37,7 +38,7 @@ def run_interview(
         else "（没有已保存的评估报告）"
     )
 
-    interviewer = Agent(
+    interviewer = ModelCompletion(
         name="interviewer",
         system_prompt=load_prompt("interview"),
         client=client,
@@ -85,7 +86,7 @@ def run_storybank(client: LLMClient) -> dict:
         profile += f"\n## {name}\n{path.read_text(encoding='utf-8')}"
 
     trace = Trace(RUNS_DIR, "storybank")
-    agent = Agent(name="storybank", system_prompt=STORYBANK_PROMPT, client=client, trace=trace)
+    agent = ModelCompletion(name="storybank", system_prompt=STORYBANK_PROMPT, client=client, trace=trace)
     content = agent.run(f"# 候选人档案{profile}")
     if "<STORYBANK_OK>" not in content:
         raise ValueError("故事库生成未完成（缺少完成标记），请重试")
@@ -136,7 +137,7 @@ def make_practice_sheet(client: LLMClient, job_file: Path | None) -> dict:
             context += f"\n\n# 目标岗位评估\n{eval_path.read_text(encoding='utf-8')}"
 
     trace = Trace(RUNS_DIR, "practice")
-    agent = Agent(name="interviewer", system_prompt=PRACTICE_PROMPT, client=client, trace=trace)
+    agent = ModelCompletion(name="interviewer", system_prompt=PRACTICE_PROMPT, client=client, trace=trace)
     sheet = agent.run(context)
     sheet_path = PRACTICE_DIR / f"练习卷-{label}-{date.today().isoformat()}.md"
     sheet_path.write_text(sheet, encoding="utf-8")
@@ -162,7 +163,7 @@ def grade_practice(client: LLMClient, sheet_path: Path, answers_path: Path) -> d
     storybank = STORYBANK.read_text(encoding="utf-8") if STORYBANK.exists() else "（无故事库）"
 
     trace = Trace(RUNS_DIR, "grade")
-    agent = Agent(name="grader", system_prompt=GRADE_PROMPT, client=client, trace=trace)
+    agent = ModelCompletion(name="grader", system_prompt=GRADE_PROMPT, client=client, trace=trace)
     result = agent.run(
         f"# 练习卷\n{sheet_path.read_text(encoding='utf-8')}\n\n"
         f"# 候选人答案\n{answers_path.read_text(encoding='utf-8')}\n\n"

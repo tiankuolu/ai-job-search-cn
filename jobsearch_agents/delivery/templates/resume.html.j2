@@ -40,6 +40,7 @@ SOFTWARE.
     .company-meta { font-size: 9pt; }
     .education-name .education-major { margin-left: 10px; font-weight: 400; }
     .project { margin: 3px 0 5px; }
+    .project-tech-stack { margin: 2px 0 0; }
     .project-title { font-size: 11pt; }
     .project-link { font-size: 9pt; font-weight: 400; overflow-wrap: anywhere; }
     .project-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -47,6 +48,8 @@ SOFTWARE.
     .education-gpa { margin-left: 8px; white-space: nowrap; }
     li { margin: 2px 0; }
     .skills-list { margin-top: 3px; }
+    .skills-list li { margin: 0; }
+    .education-note { margin: 4px 0 2px; font-size: 1em; line-height: inherit; }
   </style>
   {% if existing_styles|default('') %}
   {{ existing_styles|safe }}
@@ -63,8 +66,8 @@ SOFTWARE.
       <div>
         <h1>{{ name }}</h1>
         <div class="meta-row"><strong>求职意向：{{ intention }}</strong></div>
-        <div class="meta-row">电话 / 微信：{{ phone }}<span class="separator">|</span><a href="mailto:{{ email }}">{{ email }}</a></div>
-        <div class="meta-row"><a href="{{ github }}">{{ github.removeprefix('https://') }}</a><span class="separator">|</span>{{ availability }}</div>
+        {% if phone or email %}<div class="meta-row">{% if phone %}电话 / 微信：{{ phone }}{% endif %}{% if phone and email %}<span class="separator">|</span>{% endif %}{% if email %}<a href="mailto:{{ email }}">{{ email }}</a>{% endif %}</div>{% endif %}
+        {% if github or availability %}<div class="meta-row">{% if github %}<a href="{{ github }}">{{ github.removeprefix('https://') }}</a>{% endif %}{% if github and availability %}<span class="separator">|</span>{% endif %}{{ availability }}</div>{% endif %}
       </div>
     </header>
 
@@ -76,16 +79,14 @@ SOFTWARE.
         <div class="company-meta">{{ item.dates }}</div>
       </div>
       {% endfor %}
-    </section>
-
-    <section class="section">
-      <h2 class="section-title">专业技能</h2>
-      <ul class="skills-list">
-        {% for skill in skills %}
-        {% set label, separator, detail = skill.partition('：') %}
-        <li>{% if separator and label|length < 16 %}<strong>{{ label }}：</strong>{{ detail }}{% else %}{{ skill }}{% endif %}</li>
+      {% if awards %}
+      <h3 class="education-note">获奖与语言</h3>
+      <ul>
+        {% for award in awards %}
+        <li>{{ award }}</li>
         {% endfor %}
       </ul>
+      {% endif %}
     </section>
 
     <section class="section">
@@ -102,13 +103,21 @@ SOFTWARE.
           <li>{% if separator and label|length < 16 %}<strong>{{ label }}：</strong>{{ detail }}{% else %}{{ bullet }}{% endif %}</li>
           {% endfor %}
         </ul>
+        {% if project.tech_stack %}
+        <p class="project-tech-stack"><strong>技术栈：</strong>{{ project.tech_stack|join(' / ') }}</p>
+        {% endif %}
       </article>
       {% endfor %}
     </section>
 
     <section class="section">
-      <h2 class="section-title">竞赛与语言</h2>
-      <ul>{% for award in awards %}<li>{{ award }}</li>{% endfor %}</ul>
+      <h2 class="section-title">专业技能</h2>
+      <ul class="skills-list">
+        {% for skill in skills %}
+        {% set label, separator, detail = skill.partition('：') %}
+        <li>{% if separator and label|length < 16 %}<strong>{{ label }}：</strong>{{ detail }}{% else %}{{ skill }}{% endif %}</li>
+        {% endfor %}
+      </ul>
     </section>
   </main>
   {% endif %}

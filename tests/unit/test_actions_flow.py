@@ -1,4 +1,4 @@
-"""apply 生成-审查循环与 analyze 子任务派发的控制流验证（验收 A1 的一部分）。
+"""apply 生成-审查循环的控制流验证（验收 A1 的一部分）。
 
 动作的文件路径绑定真实仓库目录，因此这里只测纯逻辑部分：
 VERDICT 解析、生成-审查的循环计数、失败重写路径。涉及仓库目录写入的
@@ -80,6 +80,13 @@ class TestApplyRoundFlow(unittest.TestCase):
             profile_dir.mkdir(exist_ok=True)
             for name in ("candidate.md", "preferences.md", "evidence.md"):
                 (profile_dir / name).write_text(f"# {name}\n虚构资料", encoding="utf-8")
+            sources = profile_dir / "项目事实档案"
+            sources.mkdir()
+            (sources / "index.json").write_text(
+                '{"version": 1, "verified_on": "2026-10-31", "projects": [{"id": "DEMO", "file": "demo.md"}]}',
+                encoding="utf-8",
+            )
+            (sources / "demo.md").write_text("# DEMO-01：示例条目", encoding="utf-8")
             jd = tmp_path / "岗位记录" / "inbox" / "acme-dev.md"
             jd.write_text("# 岗位 @ 公司\n\n职责与要求", encoding="utf-8")
 
@@ -88,13 +95,13 @@ class TestApplyRoundFlow(unittest.TestCase):
             # 替换 run_apply 内部的 agent 构造：直接调用内部逻辑
             import jobsearch_agents.actions.apply as apply_mod
 
-            original_agent = apply_mod.Agent
+            original_agent = apply_mod.ModelCompletion
             agents = {"writer": writer, "reviewer": reviewer}
 
             def fake_agent(name, system_prompt, client, **kwargs):
                 return agents[name]
 
-            apply_mod.Agent = fake_agent
+            apply_mod.ModelCompletion = fake_agent
             original_trace = apply_mod.Trace
             apply_mod.Trace = lambda run_dir, action: original_trace(
                 tmp_path / "runs", action
@@ -104,7 +111,7 @@ class TestApplyRoundFlow(unittest.TestCase):
                     writer.client, ctx, jd, max_review_rounds=max_rounds
                 )
             finally:
-                apply_mod.Agent = original_agent
+                apply_mod.ModelCompletion = original_agent
                 apply_mod.Trace = original_trace
         finally:
             if owns_tmp:

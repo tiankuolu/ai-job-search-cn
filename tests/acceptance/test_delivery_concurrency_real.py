@@ -23,9 +23,10 @@ def test_actual_jobs_run_concurrently_and_export_independently(tmp_path: Path):
     with sqlite3.connect(f"{(RUNS_DIR / 'delivery/state.sqlite').as_uri()}?mode=ro", uri=True) as database:
         jobs = [json.loads(row[0]) for row in database.execute("SELECT data FROM jobs")]
         packages = [json.loads(row[0]) for row in database.execute("SELECT data FROM packages ORDER BY rowid DESC")]
-    package = next(item for item in packages if item["status"] == "ready" and item.get("html")
+    package = next(item for item in packages if item["status"] == "ready" and item.get("html") and item.get("pdf") and item.get("image")
                    and item.get("checks", {}).get("layout", {}).get("fill_percent", 0) >= 95)
-    selected = [job for job in jobs if job["id"] != package["job_id"] and Path(job["jd_path"]).is_file()][:4]
+    selected = [job for job in jobs if not job.get("deleted_at") and job["id"] != package["job_id"]
+                and Path(job["jd_path"]).is_file()][:4]
     assert len(selected) == 4
     materials = tmp_path / "materials"
     shutil.copytree(original.profile_dir, materials / "个人资料")
@@ -36,7 +37,8 @@ def test_actual_jobs_run_concurrently_and_export_independently(tmp_path: Path):
         target = context.inbox_dir / f"{job['id']}.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(job["jd_path"], target)
-        service.save("jobs", job["id"], {**job, "jd_path": str(target)})
+        # 清空已有分析，保证每个任务都执行真实分析
+        service.save("jobs", job["id"], {**job, "jd_path": str(target), "match": {}})
     directory = service.root / "packages" / package["id"]
     directory.mkdir(parents=True)
     copied = dict(package)
@@ -54,11 +56,10 @@ def test_actual_jobs_run_concurrently_and_export_independently(tmp_path: Path):
             deadline = time.monotonic() + 300
             while time.monotonic() < deadline:
                 tasks = [service.get("tasks", identifier) for identifier in task_ids]
-                if sum(task["status"] == "running" for task in tasks) == 3:
+                if all(task["status"] == "running" for task in tasks):
                     break
                 time.sleep(0.1)
-            assert sum(task["status"] == "running" for task in tasks) == 3
-            assert sum(task["status"] == "queued" for task in tasks) == 1
+            assert all(task["status"] == "running" for task in tasks), tasks
             duplicate = client.post("/api/delivery/analyze", json={"job_ids": [selected[0]["id"]]})
             assert duplicate.status_code == 409
             endpoint = f"/api/delivery/packages/{copied['id']}/greeting"
@@ -66,19 +67,25 @@ def test_actual_jobs_run_concurrently_and_export_independently(tmp_path: Path):
             exported = client.post("/api/delivery/export", json={"package_ids": [copied["id"]],
                                     "expected_revision": copied.get("editor_revision", 0)})
             assert exported.status_code == 202, exported.text
+            export_id = exported.json()["id"]
+            while time.monotonic() < deadline and service.get("tasks", export_id)["status"] != "running":
+                time.sleep(0.1)
+            # 导出任务立即执行，与四个分析任务同时处于运行状态
+            assert service.get("tasks", export_id)["status"] == "running"
+            assert all(service.get("tasks", identifier)["status"] == "running" for identifier in task_ids)
             assert client.patch(endpoint, json={"greeting": copied["greeting"]}).status_code == 409
-            all_ids = [*task_ids, exported.json()["id"]]
+            all_ids = [*task_ids, export_id]
             while time.monotonic() < deadline:
                 finished = [service.get("tasks", identifier) for identifier in all_ids]
                 if all(task["status"] not in {"running", "queued"} for task in finished):
                     break
                 time.sleep(0.2)
             assert all(task["status"] == "completed" for task in finished), finished
+            starts = [datetime.fromisoformat(task["started_at"]) for task in finished]
+            ends = [datetime.fromisoformat(task["ended_at"]) for task in finished]
+            assert max(starts) < min(ends)
             analyses = [service.get("tasks", identifier) for identifier in task_ids]
-            starts = [datetime.fromisoformat(task["started_at"]) for task in analyses]
-            ends = [datetime.fromisoformat(task["ended_at"]) for task in analyses]
-            assert max(starts[:3]) < min(ends[:3])
-            assert starts[3] >= min(ends[:3])
+            assert all(task["result"]["analyzed"] for task in analyses)
             current = service.get("packages", copied["id"])
             assert current["checks"]["pages"] == 1
             assert 95 <= current["checks"]["layout"]["fill_percent"] <= 100

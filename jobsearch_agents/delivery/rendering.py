@@ -2,6 +2,11 @@ from copy import deepcopy
 
 from lxml import html
 
+PROJECT_ARTICLES = './/article[contains(concat(" ", normalize-space(@class), " "), " project ")]'
+PROJECT_STACK = './*[contains(concat(" ", normalize-space(@class), " "), " project-tech-stack ")]'
+PROJECT_TITLE = './/*[contains(concat(" ", normalize-space(@class), " "), " project-title ")]'
+SKILLS_LIST = './/ul[contains(concat(" ", normalize-space(@class), " "), " skills-list ")]'
+
 
 def one(document, query: str):
     elements = document.xpath(query)
@@ -38,12 +43,10 @@ def merge_resume_content(current: str, generated: str, previous: dict, revised: 
         for child in list(label):
             label.remove(child)
     if previous["skills"] != revised["skills"]:
-        skill_query = './/ul[contains(concat(" ", normalize-space(@class), " "), " skills-list ")]'
-        update_list(one(sheet, skill_query), one(new_sheet, skill_query), previous["skills"], revised["skills"])
+        update_list(one(sheet, SKILLS_LIST), one(new_sheet, SKILLS_LIST), previous["skills"], revised["skills"])
     if previous["projects"] != revised["projects"]:
-        article_query = './/article[contains(concat(" ", normalize-space(@class), " "), " project ")]'
-        articles = sheet.xpath(article_query)
-        fresh_articles = new_sheet.xpath(article_query)
+        articles = sheet.xpath(PROJECT_ARTICLES)
+        fresh_articles = new_sheet.xpath(PROJECT_ARTICLES)
         if len(articles) != len(previous["projects"]) or len(fresh_articles) != len(revised["projects"]):
             raise ValueError("编辑稿的项目结构与已读取正文不一致")
         parent = articles[0].getparent()
@@ -67,6 +70,11 @@ def merge_resume_content(current: str, generated: str, previous: dict, revised: 
                     one(article, './div').append(deepcopy(anchor))
             if old["bullets"] != project["bullets"]:
                 update_list(one(article, './ul'), one(generated_article, './ul'), old["bullets"], project["bullets"])
+            if old.get("tech_stack", []) != project.get("tech_stack", []):
+                for stack in article.xpath(PROJECT_STACK):
+                    article.remove(stack)
+                for stack in generated_article.xpath(PROJECT_STACK):
+                    article.append(deepcopy(stack))
             parent.append(article)
     styles = "\n".join(html.tostring(element, encoding="unicode") for element in document.xpath("//head/style"))
     return html.tostring(sheet, encoding="unicode"), styles
