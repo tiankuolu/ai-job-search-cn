@@ -1,18 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="280" viewBox="0 0 1200 280" role="img" aria-labelledby="title desc">
-  <title id="title">中国实习求职 Agent</title>
-  <desc id="desc">从岗位原文，到可编辑简历与申请记录。沿用求职工作台的绿色、公文包图标和浅色背景。</desc>
-  <rect width="1200" height="280" rx="24" fill="#fafbf8"/>
-  <g id="project-title" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif">
-    <text x="64" y="61" fill="#526448" font-size="22" font-weight="600" letter-spacing="2">AI JOB SEARCH / CN</text>
-    <text x="60" y="143" fill="#30362e" font-size="72" font-weight="700">中国实习求职 Agent</text>
-    <text x="64" y="205" fill="#526448" font-size="32">从岗位原文，到可编辑简历与申请记录。</text>
-  </g>
-  <g id="workbench-symbol" transform="translate(1036 78)">
-    <rect width="100" height="100" rx="24" fill="#526448"/>
-    <g fill="none" stroke="#fafbf8" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="22" y="34" width="56" height="43" rx="7"/>
-      <path d="M38 34v-8a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v8M22 49a59 59 0 0 0 56 0M46 52h8v7h-8z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 312" width="1280" height="312" role="img" aria-labelledby="title description">
+  <title id="title">中文求职 Agent · AI Job Search CN</title>
+  <desc id="description">同一份经历，为每个岗位写一份简历。两份标出不同项目重点的简历从文件夹里展开，纸飞机带着它们飞向右上方。</desc>
+  <defs>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1.2" fill="#b1cfb8" opacity=".28"/>
+    </pattern>
+    <linearGradient id="mask" x1="0" x2="1">
+      <stop stop-color="white" stop-opacity="0"/><stop offset=".26" stop-color="white"/>
+    </linearGradient>
+    <mask id="fade"><path d="M575 0h705v312H575z" fill="url(#mask)"/></mask>
+    <clipPath id="bounds"><rect width="1280" height="312" rx="20"/></clipPath>
+    <g id="paper">
+      <rect width="170" height="222" rx="9" fill="#fafbf0" stroke="#163831" stroke-width="3"/>
+      <path d="M20 59H150" stroke="#93ac9e" stroke-width="1.5"/>
+      <path d="M20 80h62M20 139h92" fill="none" stroke="#234c3d" stroke-width="8"/>
+      <path d="M20 97h122M20 110h98M20 156h126M20 169h110M20 182h118" fill="none" stroke="#b4c5b9" stroke-width="4"/>
+      <path d="M132 33l5 5 12-14" fill="none" stroke="#1d6246" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
+  </defs>
+  <g clip-path="url(#bounds)">
+    <path fill="#113c32" d="M0 0h1280v312H0z"/>
+    <path d="M575 0h705v312H575z" fill="url(#dots)" mask="url(#fade)"/>
+    <g fill="none" stroke="#c4f58a" stroke-width="2.5" stroke-dasharray="6 8" stroke-linecap="round">
+      <path d="M551 214c57 41 142 38 161-15 14-40-44-47-39-11 5 40 90 28 144-9"/>
+      <path d="M991 242c100 43 210-16 169-55-32-30-74 18-24 24 16 2 30-9 40-25"/>
+    </g>
+    <g transform="translate(67 50)" stroke="#c4f58a" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <rect width="25" height="30" rx="4"/><path d="M7 8h11M7 15h6M15 22l5 5 11-13"/>
+    </g>
+    <g font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+      <text x="116" y="73" font-size="19" font-weight="650" letter-spacing="3" fill="#c4f58a">AI JOB SEARCH  /  CN</text>
+      <text x="60" y="177" font-size="80" font-weight="700" letter-spacing="-3" fill="#f7faee">中文求职 <tspan fill="#c4f58a" letter-spacing="-2">Agent</tspan></text>
+      <text x="66" y="248" font-size="29" font-weight="450" fill="#e0ede2">同一份经历，为每个岗位写一份简历。</text>
+      <g transform="translate(777 116) rotate(-6)">
+        <path d="M-10 44V14Q-10 0 4 0h80l26 23h153q15 0 15 15v171h-288z" fill="#6fa581" stroke="#163831" stroke-width="3"/>
+      </g>
+      <g transform="translate(744 77) rotate(-12)">
+        <use href="#paper"/>
+        <text x="19" y="42" fill="#174636" font-size="24" font-weight="750" letter-spacing=".7">RAG</text>
+        <path d="M17 78h80" fill="none" stroke="#bcf77a" stroke-width="15" opacity=".58"/>
+      </g>
+      <g transform="translate(895 37) rotate(10)">
+        <use href="#paper"/>
+        <text x="19" y="42" fill="#174636" font-size="24" font-weight="750" letter-spacing=".7">API</text>
+        <path d="M17 137h110" fill="none" stroke="#bcf77a" stroke-width="15" opacity=".68"/>
+      </g>
+    </g>
+    <g transform="translate(772 212) rotate(-5)" stroke-linejoin="round">
+      <path d="M0 9Q-1-2 11-2h267q13 0 11 14l-18 120H14z" fill="#c4f58a" stroke="#163831" stroke-width="3"/>
+      <path d="M22 18h245" stroke="#92cb65" stroke-width="2"/>
+      <g transform="translate(123 38)" fill="none" stroke="#24523f" stroke-width="3.5" stroke-linecap="round">
+        <rect width="32" height="40" rx="4"/><path d="M9 11h14M9 19h8M20 29l6 6 15-19"/>
+      </g>
+    </g>
+    <g transform="translate(1072 50) rotate(-5)" stroke="#143a30" stroke-width="3" stroke-linejoin="round">
+      <path d="M0 51 139 0l-42 111-35-40-16 18-5-29z" fill="#c4f58a"/>
+      <path d="M41 60 139 0 62 71 46 89z" fill="#70a37d"/>
+      <path d="M62 71 139 0 97 111z" fill="#e1ffb4"/>
+    </g>
+    <path d="M1140 141l-32 31m13-43-32 30m65-6-19 20" fill="none" stroke="#c4f58a" stroke-width="2.5" stroke-linecap="round"/>
   </g>
-  <path d="M64 244H1136" fill="none" stroke="#dfe4da" stroke-width="1.5"/>
 </svg>

@@ -13,6 +13,11 @@ PRIVATE_PATHS = (
     '求职材料/个人资料/candidate.md',
     'browser-data/Default/Cookies', 'cookies/session.json',
     'session.db', 'conversation.sqlite3', 'private.pem', 'private.key',
+    'browser-profile/Default/Cookies', 'credentials.json', 'secrets/token.txt',
+    'jobsearch-workspace/AGENTS.md', '个人资料/项目事实档案/index.json',
+    '岗位记录/inbox/job.md', '面试准备/notes.md', 'state.sqlite-wal',
+    'run-integration.env.ps1', 'session.har', 'session.zip', 'my-resume.pdf',
+    'browser.mp4', 'private.p12', 'private.pfx',
     '.streamlit/secrets.toml',
 )
 PUBLIC_PATHS = (
@@ -20,7 +25,14 @@ PUBLIC_PATHS = (
     'markets/china/workflows/index.md', 'markets/china/profile/candidate.md',
     'markets/china/sources.json', 'cv/chinese/main_example.tex',
     'cover_letters/chinese/cover_example.tex',
+    'docs/demo.html', 'docs/media/demo.zip', 'docs/media/showcase.mp4',
+    'docs/examples/backend.pdf', 'docs/examples/retrieval.pdf',
 )
+PRIVATE_DIRECTORIES = {
+    'runs', '.artifacts', 'browser-data', 'browser-profile', 'user-data', 'cookies',
+    'secrets', '求职材料', 'jobsearch-materials', 'jobsearch-workspace', '个人资料',
+    '岗位记录', '面试准备',
+}
 FORBIDDEN_SCRIPTS = {'preinstall', 'install', 'postinstall', 'prepare', 'prepack'}
 
 
@@ -50,9 +62,14 @@ def validate_workspace() -> list[str]:
         if not relative:
             continue
         path = Path(relative)
-        local_config = path.name == '.env' or (path.name.startswith('.env.') and not path.name.endswith('.example'))
-        private_directory = {'runs', '.artifacts', 'browser-data', 'cookies', '求职材料'}.intersection(path.parts)
-        private_format = path.suffix.lower() in {'.db', '.sqlite', '.sqlite3', '.pem', '.key'}
+        name = path.name.lower()
+        local_config = (name == '.env' or (name.startswith('.env.') and not name.endswith('.example'))
+                        or name.endswith('.env.ps1') or (name.endswith('.json') and
+                        ('credentials' in name or 'cookies' in name)))
+        private_directory = PRIVATE_DIRECTORIES.intersection(part.lower() for part in path.parts)
+        private_format = (path.suffix.lower() in {'.db', '.sqlite', '.sqlite3', '.pem', '.key', '.p12', '.pfx', '.har'}
+                          or any(ext in name for ext in ('.db-', '.sqlite-', '.sqlite3-'))
+                          or (path.suffix.lower() in {'.pdf', '.zip'} and relative not in PUBLIC_PATHS))
         if local_config or private_directory or private_format or relative == '.streamlit/secrets.toml':
             errors.append(f'Git 跟踪了私人配置或运行资料：{relative}')
     if not (ROOT / '.agents/skills/china-job-search/SKILL.md').is_file():

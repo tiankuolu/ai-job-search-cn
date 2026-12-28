@@ -14,7 +14,7 @@
    安装缺少的软件，运行版本命令确认可用。安装 requirements-web.txt，
    执行 npm --prefix frontend ci 和 npm --prefix frontend run build。
 3. 在代码目录外创建个人工作区，用 JOBSEARCH_WORKSPACE_ROOT 和
-   JOBSEARCH_MATERIALS_ROOT 指定实际位置。从仓库复制缺少的空白资料与规则，
+   JOBSEARCH_MATERIALS_ROOT 指定实际位置。用 tools/init_workspace.py 补齐缺少的资料与规则，
    依据我提供的简历、偏好和项目证据填写资料。姓名、联系方式、教育、到岗安排
    与贡献归属需要有我的真实资料支持。已有文件保持当前内容。
 4. 配置项目事实档案/index.json 和引用的 Markdown，使用稳定事实编号，
@@ -25,7 +25,8 @@
    与密钥的安全输入方式。配置 JOBSEARCH_LLM_BASE_URL、JOBSEARCH_LLM_MODEL、
    JOBSEARCH_LLM_API_KEY，检查工具调用和 JSON 输出。密钥只保存在本地受保护
    的配置中，聊天回复与日志不得输出密钥值。
-6. 配置 JDK 21、Gradle 和兼容 /api/jobsearch/* 的 get_jobs 服务，
+6. 使用独立工作台时跳过本步。需要接入招聘服务且我提供了适配版源码时，
+   配置 JDK 21、Gradle 和兼容 /api/jobsearch/* 的 get_jobs 服务，
    按 start-integrated.ps1 实际解析的目录检查源码、发行版数据库和构建产物。
    使用 tools/setup_delivery.py 保存 Java、Gradle、浏览器和 pdftoppm 路径。
    缺少适配服务或真实数据库时，列出需要我提供的内容及受影响功能，

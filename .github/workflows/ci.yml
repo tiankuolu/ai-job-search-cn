@@ -22,7 +22,7 @@ jobs:
       - run: python tools/lint_skills.py
       - run: python tools/security_guards.py
       - run: mkdir -p .artifacts
-      - run: python -m pytest tests/test_workspace_layout.py -q --basetemp=.artifacts/pytest
+      - run: python -m pytest tests/test_workspace_layout.py tests/test_release_materials.py tests/test_security_guards.py -q --basetemp=.artifacts/pytest
 
   frontend:
     runs-on: ubuntu-latest

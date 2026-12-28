@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#113c32">
+  <title>一份经历，两个岗位 · 中文求职 Agent 离线演示</title>
+  <style>
+    :root {
+      --ink:#173c33; --text:#243c35; --soft:#516c61; --line:#dae4dd;
+      --lime:#c4f58a; --mint:#eaf6df; --paper:#f4f7f1; --forest:#113c32;
+      font:16px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+      color:var(--text); background:#e8eee8;
+    }
+    * {box-sizing:border-box}
+    body, p, h1, h2, h3, ul {margin:0}
+    body {min-height:100svh; display:grid; place-items:center}
+    button, textarea {font:inherit; color:inherit}
+    button {border:0; background:none; cursor:pointer; padding:0; touch-action:manipulation}
+    button:focus-visible, textarea:focus-visible {outline:3px solid #60aeda; outline-offset:3px}
+    button:disabled {cursor:default; opacity:.43}
+    svg {flex:none; display:block}
+    .shell {width:min(100%,1160px); background:#fff; overflow:hidden}
+    header, nav, .brand, .foot, .actions, .label-row, .job, .choices, .progress, .name, .copy-tools {display:flex; align-items:center}
+    header {height:74px; background:var(--forest); color:white; padding:0 36px; justify-content:space-between; gap:16px}
+    .brand {gap:14px; letter-spacing:-.5px; font-size:22px; font-weight:700; white-space:nowrap}
+    .brand svg {color:var(--lime)}
+    nav {height:100%; gap:28px}
+    nav button {height:100%; display:flex; gap:8px; align-items:center; position:relative; font-size:16px; color:#cfdfd6; white-space:nowrap}
+    nav button small {font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; opacity:.8}
+    nav button[aria-pressed=true], nav button:hover {color:var(--lime)}
+    nav button::after {content:""; position:absolute; height:4px; bottom:0; left:0; right:0; background:var(--lime); transform:scaleX(0); transition:transform .22s}
+    nav button[aria-pressed=true]::after {transform:scaleX(1)}
+    .body {display:grid; grid-template-columns:31% 1fr; min-height:475px}
+    aside {background:var(--paper); border-right:1px solid var(--line); padding:35px 26px 32px}
+    .eyebrow {font-size:14px; font-weight:650; color:var(--soft); letter-spacing:.5px}
+    .jobs {display:grid; gap:10px; margin:15px 0 29px}
+    .job {gap:12px; text-align:left; width:100%; padding:15px 12px; border:1px solid transparent; border-radius:9px; line-height:1.45; transition:background .2s,border-color .2s}
+    .job:hover {background:#e6efe5}
+    .job[aria-pressed=true] {background:#fff; border-color:#689079; box-shadow:0 2px 5px #23493208}
+    .job .icon {width:38px; height:38px; display:grid; place-items:center; flex:none; background:#dfe8df; color:#4e6f5f; border-radius:8px}
+    .job[aria-pressed=true] .icon {background:var(--forest); color:var(--lime)}
+    .job b {display:block; font-size:clamp(16px,1.6vw,18px); color:var(--ink)}
+    .job small {display:block; color:var(--soft); margin-top:5px; font-size:14px}
+    .jd {padding:23px 4px 0; border-top:1px solid #d3dfd3}
+    #jd {font-size:17px; margin-top:11px; line-height:1.85; text-wrap:pretty}
+    .pane {padding:36px 46px 29px; min-width:0; align-self:start}
+    .label-row {justify-content:space-between; gap:10px; margin-bottom:19px}
+    .name {gap:9px; font-size:14px; color:var(--soft)}
+    .name svg {width:18px; height:18px}
+    h1 {font-size:clamp(28px,3.25vw,39px); line-height:1.28; letter-spacing:-1px; color:var(--ink); margin-bottom:12px; text-wrap:balance}
+    .tech {font-size:17px; color:var(--soft); word-spacing:4px; margin-bottom:23px}
+    .excerpt {border-top:1px solid var(--line); padding-top:20px}
+    .excerpt p, .review p {line-height:1.82; font-size:clamp(17px,1.74vw,20px)}
+    .excerpt p + p {margin-top:15px}
+    .excerpt b {color:var(--ink); margin-right:12px}
+    mark {background:linear-gradient(transparent 47%,#d5f8ac 47%); color:var(--ink); font-weight:650}
+    .review {font-size:17px; display:grid; gap:14px; margin-top:20px}
+    .review div {display:grid; grid-template-columns:66px 1fr; gap:5px; align-items:baseline}
+    .review b {font-size:15px; color:var(--soft)}
+    s {text-decoration-color:#a55740; background:#fff2e9}
+    .note {font-size:15px; color:var(--soft); margin-top:23px; padding:12px 16px; border-left:3px solid #8ab575; background:var(--paper)}
+    textarea {display:block; width:100%; border:1px solid #a1b9a8; resize:vertical; background:#fcfdfb; min-height:177px; padding:14px 18px; margin:20px 0 12px; line-height:1.85; font-size:18px; border-radius:8px}
+    .copy-tools {gap:18px; font-size:15px}
+    .copy-tools span {margin-right:auto; color:var(--soft)}
+    .copy-tools button {font-weight:600; text-underline-offset:4px}
+    .copy-tools button:hover {text-decoration:underline}
+    .choices {gap:7px; flex-wrap:wrap; margin:18px 0}
+    .choices button {font-size:15px; padding:7px 13px; border-radius:6px; border:1px solid #c2d0c7}
+    .choices button[aria-pressed=true] {background:var(--forest); color:#fff; border-color:var(--forest)}
+    .choices button:hover:not([aria-pressed=true]) {background:var(--mint)}
+    .route {margin:16px 0 0; padding:0; list-style:none}
+    .route li {display:flex; gap:17px; align-items:baseline; padding:9px 0; font-size:17px; border-top:1px solid var(--line)}
+    .route li b {color:var(--ink); flex:none}
+    .route li b::before {content:attr(data-order); color:#638378; margin-right:12px; font-weight:500; font-size:14px}
+    .route li span {color:var(--soft); font-size:16px}
+    .foot {min-height:78px; justify-content:space-between; border-top:1px solid var(--line); padding:12px 34px; gap:16px}
+    .progress {gap:10px; color:var(--soft); font-size:14px}
+    .progress svg {width:17px; height:17px}
+    .actions {gap:25px; font-size:16px; font-weight:600}
+    .next {padding:11px 21px; display:flex; align-items:center; gap:15px; background:var(--forest); color:white; border-radius:8px; line-height:1.5}
+    .next:hover {background:#1b5b46}
+    .next svg {color:var(--lime); transition:transform .18s}
+    .next:hover svg {transform:translateX(3px)}
+    .reveal {animation:reveal .26s ease-out both}
+    @keyframes reveal {from {opacity:.28; transform:translateY(7px)} to {opacity:1; transform:none}}
+    @media(min-width:1200px) and (min-height:700px) {
+      .shell {border-radius:16px; box-shadow:0 16px 60px #113c3215}
+      .body {min-height:500px}
+    }
+    @media(max-width:970px) {
+      header {padding:0 24px}
+      nav {gap:19px}
+      nav button {font-size:15px}
+      .brand {font-size:19px}
+      .pane {padding:32px 29px}
+      aside {padding:32px 16px}
+      .job {padding:11px 8px; gap:9px}
+      .job .icon {width:30px; height:30px}
+      #jd {font-size:16px}
+    }
+    @media(max-width:820px) {
+      body {align-items:start; background:white}
+      header {height:auto; flex-direction:column; align-items:flex-start; gap:5px; padding:17px 22px 0}
+      nav {width:100%; height:52px; justify-content:space-between; gap:10px}
+      .brand {font-size:20px}
+      .body {display:block; min-height:0}
+      aside {padding:14px 22px 17px; border-right:none; border-bottom:1px solid var(--line)}
+      .jobs {margin:0; grid-template-columns:1fr 1fr; gap:8px}
+      .job {padding:10px; gap:12px}
+      .job b {font-size:16px}
+      .job small {font-size:13px}
+      aside>h2 {display:none}
+      .jd {padding:12px 0 0; border-top:none}
+      .jd h3 {display:inline; margin-right:8px}
+      #jd {display:inline; line-height:1.6; font-size:15px}
+      .pane {padding:24px 22px}
+      .label-row {margin-bottom:13px}
+      .foot {padding:17px 22px}
+    }
+    @media(max-width:570px) {
+      .job .icon, nav button small {display:none}
+      header, aside, .pane, .foot {padding-left:16px; padding-right:16px}
+      .name, .eyebrow, .progress {font-size:13px}
+      nav button {font-size:14px}
+      .job b {font-size:14px; text-wrap:balance}
+      .job {align-items:flex-start}
+      .job small {font-size:12px}
+      h1 {font-size:26px; margin-bottom:8px}
+      .tech {font-size:15px; margin-bottom:18px; word-spacing:0}
+      .excerpt {padding-top:15px}
+      .excerpt p, .review p, textarea {font-size:16px; line-height:1.72}
+      .foot {flex-direction:column-reverse; align-items:stretch}
+      .progress {justify-content:center}
+      .actions {justify-content:space-between; font-size:15px}
+      .next {padding:10px 16px}
+      .review div {grid-template-columns:49px 1fr; gap:7px}
+      textarea {min-height:215px}
+      .copy-tools {gap:12px; font-size:14px}
+      .choices button {font-size:14px; padding:6px 8px}
+      .route li {align-items:flex-start; flex-direction:column; gap:0}
+      .route li span {padding-left:28px}
+      .note {margin-top:16px; font-size:14px}
+    }
+    @media(prefers-reduced-motion:reduce) {*, *::after {animation:none!important; transition:none!important}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 34 36" width="30" height="32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="2" width="25" height="30" rx="4"/><path d="M9 10h11M9 17h6M17 24l5 5 11-13"/>
+        </svg>
+        中文求职 Agent
+      </div>
+      <nav aria-label="演示步骤">
+        <button aria-pressed="true"><small>01</small>简历重点</button>
+        <button aria-pressed="false"><small>02</small>事实核对</button>
+        <button aria-pressed="false"><small>03</small>打招呼语</button>
+        <button aria-pressed="false"><small>04</small>投递预演</button>
+      </nav>
+    </header>
+    <div class="body">
+      <aside>
+        <h2 class="eyebrow">切换目标岗位</h2>
+        <div class="jobs" role="group" aria-label="目标岗位">
+          <button class="job" aria-pressed="true">
+            <span class="icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/></svg></span>
+            <span><b>RAG 应用开发<wbr>实习生</b><small>纸上实验室 · 北京</small></span>
+          </button>
+          <button class="job" aria-pressed="false">
+            <span class="icon"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></svg></span>
+            <span><b>Python 后端开发<wbr>实习生</b><small>青屿软件 · 北京</small></span>
+          </button>
+        </div>
+        <div class="jd"><h3 class="eyebrow">JD 摘要</h3><p id="jd"></p></div>
+      </aside>
+      <section class="pane" aria-label="示例材料">
+        <div class="label-row">
+          <h2 id="section" class="eyebrow"></h2>
+          <div class="name">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>
+            林一苇 · 示例档案
+          </div>
+        </div>
+        <div id="content" aria-live="polite"></div>
+      </section>
+    </div>
+    <footer class="foot">
+      <p class="progress">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5zM8 11l3 3 5-6"/></svg>
+        离线演示 · 虚构资料 · 不会发送
+      </p>
+      <div class="actions">
+        <button id="prev">上一步</button>
+        <button id="next" class="next"><span></span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18m-7-7 7 7-7 7"/></svg></button>
+      </div>
+    </footer>
+  </main>
+  <noscript>请在浏览器中开启 JavaScript 查看交互演示。</noscript>
+  <script>
+    "use strict";
+    // 以下片段整理自示例运行。文案修改只保存在当前标签页的内存里。
+    const examples = [
+      {
+        jd: "为课程讲义搭建混合检索，定位原文引用，并用离线评测解释检索效果。",
+        project: "问页｜文档问答助手",
+        tools: "Python  /  BM25  /  FAISS  /  FastAPI",
+        excerpts: [
+          ["混合检索", "用 BM25 匹配课程缩写，用 FAISS 补充近义表达。按文档和段落编号去重，再按两路排名融合结果。"],
+          ["离线评测", "在同一批 80 道讲义问题中，以前五条结果包含标注段落为准。单路 BM25 命中 56 题，<mark>融合检索命中 68 题</mark>。"]
+        ],
+        review: "测试场景能写成功能吗？",
+        draft: "空文档、<s>空召回</s>或索引版本不一致时，接口返回可定位的错误。",
+        fact: "项目档案只确认空文档和版本不一致会返回错误。空召回出现在回归用例里。",
+        revised: "遇到空文档或版本不一致时返回错误，用 <mark>pytest 覆盖空召回</mark>等场景。",
+        source: "问页 · PAGE-04 · 查询接口与回归",
+        greeting: "您好，我想申请 RAG 应用开发实习生。我用 BM25 和 FAISS 做过讲义检索。在 80 道问题上，前五条结果命中标注段落的题数从 56 题增到 68 题。我每周可到岗 4 天，能实习 5 个月，期待和您聊聊。",
+        highlight: "结合岗位要求，说明检索方案和评测范围。"
+      },
+      {
+        jd: "开发异步任务接口，处理重复提交和进程中断，能用并发测试验证服务行为。",
+        project: "轻舟｜异步任务服务",
+        tools: "Python  /  FastAPI  /  PostgreSQL  /  Redis",
+        excerpts: [
+          ["幂等提交", "用 FastAPI 提供任务接口。在 PostgreSQL 中为用户和幂等键建立联合唯一约束，重试时返回原任务编号。"],
+          ["并发回归", "在本地测试环境，对同一用户、相同请求体和同一幂等键同时发出 20 个请求，验证<mark>只创建一条任务记录</mark>。"]
+        ],
+        review: "哪一步由 Redis 完成？",
+        draft: "通过 <s>Redis 租约回收</s>，处理节点中断和重复执行。",
+        fact: "档案确认 Redis 负责分发任务，没有写租约存在哪里。测试只覆盖工作进程中断。",
+        revised: "用 <mark>Redis 分发任务</mark>，扫描过期租约回收未完成任务。测试覆盖进程中断后的恢复。",
+        source: "轻舟 · QUEUE-02 / 04 · 任务恢复与并发回归",
+        greeting: "您好，我想申请 Python 后端开发实习生。我做过异步任务服务，用 PostgreSQL 联合唯一约束处理重复提交。在本地同时发出 20 个相同请求，只生成了一条任务记录。我每周可到岗 4 天，能实习 5 个月，期待交流。",
+        highlight: "围绕重复提交，说明接口设计和并发验证。"
+      }
+    ];
+    const routes = [
+      [
+        ["选择 PDF", "附件入口可用且有空位，核对选定的导出版本。"],
+        ["核对回执", "比对操作编号和 PDF 文件摘要。"],
+        ["再发招呼语", "仅在简历确认送达后继续发送文字。"]
+      ],
+      [
+        ["选择 PNG", "未尝试发送 PDF，已确认入口不可用或附件栏满。"],
+        ["核对图片", "在对应岗位的会话中确认图片发送成功。"],
+        ["再发招呼语", "仅在图片发送有明确回执后继续。"]
+      ],
+      [
+        ["暂停该岗位", "已尝试发送简历，缺少可核实的回执。"],
+        ["保留待核实", "不换格式补发，也不继续发招呼语。"],
+        ["检查会话", "对照操作记录核实结果，避免重复联系。"]
+      ]
+    ];
+    const labels = ["岗位版简历 · 节选", "项目档案 · 事实核对", "沟通草稿 · 可编辑", "BOSS 直聘 · 规则演示"];
+    const nextLabels = ["看事实核对", "看打招呼语", "看投递预演", "回到简历"];
+    const stages = [...document.querySelectorAll("nav button")];
+    const jobs = [...document.querySelectorAll(".job")];
+    const $ = selector => document.querySelector(selector);
+    const drafts = examples.map(item => item.greeting);
+    let job = 0, stage = 0, route = 0;
+
+    function renderGreeting(item) {
+      $("#content").innerHTML =
+        '<h1>给' + (job ? '青屿软件' : '纸上实验室') + '的招呼语</h1>' +
+        '<textarea aria-label="编辑示例打招呼语" maxlength="500"></textarea>' +
+        '<div class="copy-tools"><span id="count"></span><button id="reset">还原示例</button>' +
+        '<button id="copy">复制文案</button></div><p class="note">' + item.highlight + ' 修改仅在本页保留。</p>';
+      const input = $("textarea");
+      const copy = $("#copy");
+      function update() {
+        drafts[job] = input.value;
+        $("#count").textContent = input.value.length + " / 500 字";
+        copy.disabled = !input.value.trim();
+        copy.textContent = "复制文案";
+        $("#reset").disabled = input.value === item.greeting;
+      }
+      input.value = drafts[job];
+      input.oninput = update;
+      update();
+      $("#reset").onclick = () => {input.value = item.greeting; update(); input.focus()};
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(input.value);
+          copy.textContent = "已复制";
+        } catch {
+          input.select();
+          copy.textContent = "已选中，请手动复制";
+        }
+      };
+    }
+
+    function renderDelivery() {
+      $("#content").innerHTML = '<h1>先发简历，再发招呼语</h1>' +
+        '<div class="choices" role="group" aria-label="选择会话条件">' +
+        ["可以发附件", "附件不可用", "回执不明"].map((label, index) =>
+          '<button aria-pressed="' + (index === route) + '">' + label + '</button>').join("") +
+        '</div><ol class="route" aria-live="polite"></ol>' +
+        '<p class="note">此处仅解释分支规则。真实批量投递需连接兼容的招聘服务，并逐岗勾选确认。</p>';
+      const choices = [...document.querySelectorAll(".choices button")];
+      function select(index) {
+        route = index;
+        choices.forEach((button, i) => button.setAttribute("aria-pressed", i === route));
+        const list = $(".route");
+        list.innerHTML = routes[route].map(([name, detail], i) =>
+          '<li><b data-order="0' + (i+1) + '">' + name + '</b><span>' + detail + '</span></li>').join("");
+        reveal(list);
+      }
+      choices.forEach((button, i) => button.onclick = () => select(i));
+      select(route);
+    }
+
+    function reveal(el) {
+      el.classList.remove("reveal");
+      void el.offsetWidth;
+      el.classList.add("reveal");
+    }
+    function render() {
+      const item = examples[job];
+      const content = $("#content");
+      $("#jd").textContent = item.jd;
+      $("#section").textContent = labels[stage];
+      stages.forEach((button, i) => button.setAttribute("aria-pressed", stage === i));
+      jobs.forEach((button, i) => button.setAttribute("aria-pressed", job === i));
+      $("#prev").disabled = stage === 0;
+      $("#next span").textContent = nextLabels[stage];
+      if (stage === 0) {
+        content.innerHTML = '<h1>' + item.project + '</h1><p class="tech">' + item.tools +
+          '</p><div class="excerpt">' + item.excerpts.map(([label, text]) =>
+            '<p><b>' + label + '</b>' + text + '</p>').join("") + '</div>';
+      } else if (stage === 1) {
+        content.innerHTML = '<h1>' + item.review + '</h1><div class="review">' +
+          [["初稿", item.draft], ["依据", item.fact], ["改后", item.revised]].map(([label, text]) =>
+            '<div><b>' + label + '</b><p>' + text + '</p></div>').join("") +
+          '</div><p class="note">来源　' + item.source + '</p>';
+      } else if (stage === 2) renderGreeting(item);
+      else renderDelivery();
+      reveal(content);
+    }
+    function changeStage(i) {
+      stage = i;
+      render();
+      if (matchMedia("(max-width:820px)").matches) window.scrollTo(0,0);
+    }
+    stages.forEach((button, i) => button.onclick = () => changeStage(i));
+    jobs.forEach((button, i) => button.onclick = () => {job = i; render()});
+    $("#prev").onclick = () => changeStage(Math.max(0, stage-1));
+    $("#next").onclick = () => changeStage((stage+1) % stages.length);
+    render();
+  </script>
+</body>
+</html>
